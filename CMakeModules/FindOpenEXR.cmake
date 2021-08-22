@@ -2,7 +2,7 @@
 # This check defines:
 #
 #  OPENEXR_FOUND - system has OpenEXR
-#  OPENEXR_INCLUDE_DIR - OpenEXR include directory
+#  OPENEXR_INCLUDE_DIRS - OpenEXR include directories
 #  OPENEXR_LIBRARIES - Libraries needed to use OpenEXR
 #
 # Copyright (c) 2006, Alexander Neundorf, <neundorf@kde.org>
@@ -24,18 +24,39 @@ IF (NOT WIN32 OR MINGW)
   PKGCONFIG(OpenEXR _OpenEXRIncDir _OpenEXRLinkDir _OpenEXRLinkFlags _OpenEXRCflags)
 ENDIF (NOT WIN32 OR MINGW)
   FIND_PATH(OPENEXR_INCLUDE_DIR ImfRgbaFile.h
-     ${_OpenEXRIncDir}
-     ${_OpenEXRIncDir}/OpenEXR/
-     /usr/include
-     /usr/local/include
-     ${SOURCE_BASE_DIR}/Deploy/include
-     ${SOURCE_BASE_DIR}/Deploy/include/OpenEXR
+     PATH_SUFFIXES OpenEXR
+     PATHS
+       ${_OpenEXRIncDir}
+       /usr/include
+       /usr/local/include
+       ${SOURCE_BASE_DIR}/Deploy/include
+  )
+
+  # for OpenEXR 3.x
+  FIND_PATH(OPENEXR_INCLUDE2_DIR ImathVec.h
+     PATH_SUFFIXES Imath
+     PATHS
+       ${_OpenEXRIncDir}
+       /usr/include
+       /usr/local/include
+       ${SOURCE_BASE_DIR}/Deploy/include
   )
   
   include(FindLibraryWithDebug)
+
+  find_library_with_debug(OPENEXR_OPENEXR_LIBRARY 
+    WIN32_DEBUG_POSTFIX d
+    NAMES OpenEXR
+    PATHS
+      ${_OPENEXRLinkDir}
+      ${SYSTEM_LIB_DIRS}
+      ${SOURCE_BASE_DIR}/Deploy/lib/
+      ${SOURCE_BASE_DIR}/Deploy/lib/Release
+  )
+
   find_library_with_debug(OPENEXR_HALF_LIBRARY 
     WIN32_DEBUG_POSTFIX d
-    NAMES Half
+    NAMES Half-2_5 Half-2_4 Half-2_3 Half
     PATHS
       ${_OPENEXRLinkDir}
       ${SYSTEM_LIB_DIRS}
@@ -45,7 +66,7 @@ ENDIF (NOT WIN32 OR MINGW)
 
   find_library_with_debug(OPENEXR_IEX_LIBRARY
     WIN32_DEBUG_POSTFIX d
-    NAMES Iex-2_2 Iex
+    NAMES Iex-2_5 Iex-2_4 Iex-2_3 Iex-2_2 Iex
     PATHS
       ${_OPENEXRLinkDir}
       ${SYSTEM_LIB_DIRS}
@@ -55,7 +76,7 @@ ENDIF (NOT WIN32 OR MINGW)
 
   find_library_with_debug(OPENEXR_ILMTHREAD_LIBRARY 
     WIN32_DEBUG_POSTFIX d
-    NAMES IlmThread-2_2 IlmThread
+    NAMES IlmThread-2_5 IlmThread-2_4 IlmThread-2_3 IlmThread-2_2 IlmThread
     PATHS
       ${_OPENEXRLinkDir}
       ${SYSTEM_LIB_DIRS}
@@ -65,7 +86,7 @@ ENDIF (NOT WIN32 OR MINGW)
   
   find_library_with_debug(OPENEXR_IMATH_LIBRARY 
     WIN32_DEBUG_POSTFIX d
-    NAMES Imath-2_2 Imath
+    NAMES Imath-2_5 Imath-2_4 Imath-2_3 Imath-2_2 Imath
     PATHS
       ${_OPENEXRLinkDir}
       ${SYSTEM_LIB_DIRS}
@@ -76,7 +97,7 @@ ENDIF (NOT WIN32 OR MINGW)
   
   find_library_with_debug(OPENEXR_ILMIMF_LIBRARY 
     WIN32_DEBUG_POSTFIX d
-    NAMES IlmImf-2_2 IlmImf 
+    NAMES IlmImf-2_5 IlmImf-2_4 IlmImf-2_3 IlmImf-2_2 IlmImf 
     PATHS
       ${_OPENEXRLinkDir}
       ${SYSTEM_LIB_DIRS}
@@ -84,14 +105,28 @@ ENDIF (NOT WIN32 OR MINGW)
       ${SOURCE_BASE_DIR}/Deploy/lib/Release
   )
   
-  if (OPENEXR_INCLUDE_DIR AND OPENEXR_IMATH_LIBRARY AND OPENEXR_ILMIMF_LIBRARY AND OPENEXR_IEX_LIBRARY AND OPENEXR_HALF_LIBRARY)
+  include(FindPackageHandleStandardArgs)
+  find_package_handle_standard_args(OPENEXR DEFAULT_MSG 
+                                  OPENEXR_INCLUDE_DIRS OPENEXR_LIBRARIES)
+
+  
+  if (OPENEXR_INCLUDE_DIR AND OPENEXR_INCLUDE2_DIR AND OPENEXR_OPENEXR_LIBRARY AND OPENEXR_IEX_LIBRARY AND OPENEXR_ILMTHREAD_LIBRARY AND OPENEXR_IMATH_LIBRARY)
+    # OpenEXR v3.x found
      set(OPENEXR_FOUND TRUE)
-     if (OPENEXR_ILMTHREAD_LIBRARY)
-       set(OPENEXR_LIBRARIES ${OPENEXR_IMATH_LIBRARY} ${OPENEXR_ILMIMF_LIBRARY} ${OPENEXR_IEX_LIBRARY} ${OPENEXR_HALF_LIBRARY} ${OPENEXR_ILMTHREAD_LIBRARY} CACHE STRING "The libraries needed to use OpenEXR")
-     else (OPENEXR_ILMTHREAD_LIBRARY)
-       set(OPENEXR_LIBRARIES ${OPENEXR_IMATH_LIBRARY} ${OPENEXR_ILMIMF_LIBRARY} ${OPENEXR_IEX_LIBRARY} ${OPENEXR_HALF_LIBRARY} CACHE STRING "The libraries needed to use OpenEXR")
-     endif (OPENEXR_ILMTHREAD_LIBRARY)
-  endif (OPENEXR_INCLUDE_DIR AND OPENEXR_IMATH_LIBRARY AND OPENEXR_ILMIMF_LIBRARY AND OPENEXR_IEX_LIBRARY AND OPENEXR_HALF_LIBRARY)
+     set(OPENEXR_INCLUDE_DIRS ${OPENEXR_INCLUDE_DIR} ${OPENEXR_INCLUDE2_DIR})
+     set(OPENEXR_LIBRARIES ${OPENEXR_OPENEXR_LIBRARY} ${OPENEXR_IMATH_LIBRARY} ${OPENEXR_IEX_LIBRARY} ${OPENEXR_ILMTHREAD_LIBRARY} CACHE STRING "The libraries needed to use OpenEXR")
+  else()
+    # trying if OpenEXR 2.x matches
+    if (OPENEXR_INCLUDE_DIR AND OPENEXR_IMATH_LIBRARY AND OPENEXR_ILMIMF_LIBRARY AND OPENEXR_IEX_LIBRARY AND OPENEXR_HALF_LIBRARY)
+      set(OPENEXR_FOUND TRUE)
+      set(OPENEXR_INCLUDE_DIRS ${OPENEXR_INCLUDE_DIR})
+      if (OPENEXR_ILMTHREAD_LIBRARY)
+        set(OPENEXR_LIBRARIES ${OPENEXR_IMATH_LIBRARY} ${OPENEXR_ILMIMF_LIBRARY} ${OPENEXR_IEX_LIBRARY} ${OPENEXR_HALF_LIBRARY} ${OPENEXR_ILMTHREAD_LIBRARY} CACHE STRING "The libraries needed to use OpenEXR")
+      else ()
+        set(OPENEXR_LIBRARIES ${OPENEXR_IMATH_LIBRARY} ${OPENEXR_ILMIMF_LIBRARY} ${OPENEXR_IEX_LIBRARY} ${OPENEXR_HALF_LIBRARY} CACHE STRING "The libraries needed to use OpenEXR")
+      endif ()
+    endif ()
+  endif()
   
   
   
@@ -107,7 +142,10 @@ ENDIF (NOT WIN32 OR MINGW)
   
   MARK_AS_ADVANCED(
      OPENEXR_INCLUDE_DIR 
+     OPENEXR_INCLUDE2_DIR
+     OPENEXR_INCLUDE_DIRS
      OPENEXR_LIBRARIES 
+     OPENEXR_OPENEXR_LIBRARY
      OPENEXR_ILMIMF_LIBRARY 
      OPENEXR_IMATH_LIBRARY 
      OPENEXR_IEX_LIBRARY 
