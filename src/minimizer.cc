@@ -19,6 +19,7 @@
  */
 
 #include <gsl/gsl_errno.h>
+#include <limits>
 
 #include "minimizer.h"
 
