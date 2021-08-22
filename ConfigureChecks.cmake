@@ -222,16 +222,3 @@ check_cxx_source_compiles(
 )
 
 SET(CMAKE_REQUIRED_FLAGS "${SAFE_CMAKE_REQUIRED_FLAGS}")
-  
-# workaround for older boost versions (<1.55)
-set(CMAKE_REQUIRED_INCLUDES ${Boost_INCLUDE_DIR})
-check_cxx_source_compiles(
-  "
-    #include <boost/config/suffix.hpp>
-    #ifndef BOOST_FALLTHROUGH
-      #error \"BOOST_FALLTHROUGH not defined\"
-    #endif
-    int main(){return(0);}
-    "
-    HAVE_BOOST_FALLTHROUGH
-)
