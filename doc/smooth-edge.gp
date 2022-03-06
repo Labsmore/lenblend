@@ -1,5 +1,5 @@
 # Plot an example of a smooth edge
-
+set encoding utf8
 
 set contour
 set grid

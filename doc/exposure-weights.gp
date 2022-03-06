@@ -1,3 +1,5 @@
+set encoding utf8
+
 default_optimum = 0.5
 default_width = 0.2
 

@@ -1,5 +1,5 @@
 # Plot an example of a particularly sharp edge
-
+set encoding utf8
 
 set contour
 set grid

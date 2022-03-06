@@ -1,3 +1,5 @@
+set encoding utf8
+
 default_optimum = 0.5
 default_width = 0.2
 fwhm_gaussian = 2.3548200450309493820231386529193992755

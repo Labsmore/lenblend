@@ -1,6 +1,6 @@
 # Show the "Log" transform we use to convert floating-point data
 # before copying it into a pyramid.
-
+set encoding utf8
 
 LogTransform(x) = x >= 0.0 ? 1.0 + log(1.0 + x) : 1.0 / (1.0 - x);
 

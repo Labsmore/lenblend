@@ -1,5 +1,5 @@
 # Plot entropy with respect to base 2
-
+set encoding utf8
 
 _Base = 2.0
 lb(x) = log(x) / log(_Base)

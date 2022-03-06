@@ -1,5 +1,5 @@
 # Plot example of exposure-cutoff function
-
+set encoding utf8
 
 Lower = 0.05
 Upper = 0.97

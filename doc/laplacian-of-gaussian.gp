@@ -1,5 +1,5 @@
 # Plot radial component of Laplacian-of-Gaussian
-
+set encoding utf8
 
 Sigma = 0.5
 
