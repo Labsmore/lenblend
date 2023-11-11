@@ -621,7 +621,7 @@ protected:
 
 
 template <typename InputType, typename InputAccessor, typename ResultType>
-class ExposureFunctor : public std::unary_function<InputType, ResultType> {
+class ExposureFunctor {
 public:
     ExposureFunctor(double weight, ExposureWeight* weight_function, const InputAccessor& a) :
         weight_(weight), weight_function_(weight_function), acc_(a) {}
@@ -652,7 +652,7 @@ protected:
 
 
 template <typename InputType, typename InputAccessor, typename ResultType>
-class CutoffExposureFunctor : public std::unary_function<InputType, ResultType> {
+class CutoffExposureFunctor {
 public:
     CutoffExposureFunctor(double weight, ExposureWeight* weight_function, InputAccessor a,
                           const AlternativePercentage& lc, const AlternativePercentage& uc,
@@ -731,7 +731,7 @@ protected:
 
 
 template <typename InputType, typename ResultType>
-class SaturationFunctor : public std::unary_function<InputType, ResultType> {
+class SaturationFunctor {
 public:
     SaturationFunctor(double w) : weight(w) {}
 
@@ -781,7 +781,7 @@ protected:
 
 
 template <typename InputType, typename ScaleType, typename ResultType>
-class ContrastFunctor : public std::unary_function<InputType, ResultType> {
+class ContrastFunctor {
 public:
     ContrastFunctor(double w) : weight(w) {}
 
@@ -830,7 +830,7 @@ protected:
 
 
 template <typename InputType, typename ResultType>
-class EntropyFunctor : public std::unary_function<InputType, ResultType> {
+class EntropyFunctor {
 public:
     typedef vigra::NumericTraits<InputType> InputTraits;
     typedef vigra::NumericTraits<ResultType> ResultTraits;
@@ -892,7 +892,7 @@ struct MagnitudeAccessor
 
 
 template <typename InputType, typename ResultType>
-class ClampingFunctor : public std::unary_function<InputType, ResultType>
+class ClampingFunctor
 {
 public:
     typedef vigra::NumericTraits<InputType> InputTraits;
