@@ -1791,7 +1791,7 @@ public:
         gsl_function cost = {ciecam_detail::delta_e_min_cost, &extra};
         cmsJCh opt_jch = *jch;
         double delta_e_1d = 0.0;
-        double delta_e_2d __attribute__((unused)) = 0.0;
+        double delta_e_2d = 0.0;
 
         if (EXPECT_RESULT(detail::bracket_minimum(cost, guessed_j,
                                                   0.0, std::max(static_cast<double>(Scale::MAXIMUM_LIGHTNESS), jch->J),
