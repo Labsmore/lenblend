@@ -35,7 +35,7 @@
 namespace enblend
 {
     template <typename Point, typename Image>
-    class PathCompareFunctor : public std::binary_function<Point, Point, bool>
+    class PathCompareFunctor
     {
     public:
         explicit PathCompareFunctor(const Image* an_image) : image_(an_image) {}

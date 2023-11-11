@@ -285,8 +285,7 @@ namespace vigra_ext
 
 
         template <class SegmentType>
-        struct LessThanSegment :
-            public std::binary_function<SegmentType, SegmentType, bool>
+        struct LessThanSegment
         {
             bool operator()(const SegmentType& s, const SegmentType& t) const
             {
