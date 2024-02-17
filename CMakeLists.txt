@@ -88,6 +88,10 @@ IF(WIN32)
   SET(SOURCE_BASE_DIR ${work} CACHE FILEPATH "parent dir of hugin source root")
 
   LIST(APPEND CMAKE_PREFIX_PATH ${SOURCE_BASE_DIR})
+
+
+  set(ENBLEND_SHARED "1" CACHE STRING "Using shared libraries" )
+
 ENDIF(WIN32)
 
 # First include so it picks up(our) config.h
@@ -95,10 +99,10 @@ INCLUDE_DIRECTORIES(${CMAKE_BINARY_DIR})
 
 SET(library_type STATIC)
 set(common_libs)
-IF(WIN32)
+IF(WIN32 AND NOT ENBLEND_SHARED)
 # we are using static vigra lib on Windows
 ADD_DEFINITIONS(-DVIGRA_STATIC_LIB)
-ENDIF(WIN32)
+ENDIF()
 
 # Configurable options
 OPTION(ENABLE_OPENMP "OpenMP Support" OFF)
@@ -160,29 +164,31 @@ ELSEIF(WIN32)
       SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /bigobj")
     ENDIF(CMAKE_CL_64)
 
-    # compile everything for the static C runtime
-    FOREACH(TYPE C CXX)
-      # makefiles use blank configuration
-      FOREACH(CFG "_DEBUG" "_MINSIZEREL" "_RELEASE" "_RELWITHDEBINFO")
-        #MESSAGE("Replacing CMAKE_${TYPE}_FLAGS${CFG}: ${CMAKE_${TYPE}_FLAGS${CFG}}")
-        SET(NEW_FLAGS "${CMAKE_${TYPE}_FLAGS${CFG}}")
-        # fix up static libc flags
-        STRING(REPLACE "/MD" "/MT" NEW_FLAGS "${NEW_FLAGS}")
-        # *FORCE* to override whats already placed into the cache
-        SET(CMAKE_${TYPE}_FLAGS${CFG} "${NEW_FLAGS}" CACHE STRING
-          "CMAKE_${TYPE}_FLAGS${CFG} (overwritten to ensure static build)" FORCE)
-        #MESSAGE("New       CMAKE_${TYPE}_FLAGS${CFG}: ${CMAKE_${TYPE}_FLAGS${CFG}}")
-      ENDFOREACH(CFG)
-    ENDFOREACH(TYPE)
-    # link only with the static C runtime !! THIS IS A MUST !!
-    SET(NEW_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
-    # ensure that the flags are not duplicated on subsequent runs
-    STRING(REPLACE " /NODEFAULTLIB:\"MSVCRT.lib\" /NODEFAULTLIB:\"MSVCRTd.lib\" /LTCG /LARGEADDRESSAWARE" "" NEW_FLAGS "${NEW_FLAGS}")
-    # note that flag names (NODEFAULTLIB) etc.) are case sensitive
-    SET( CMAKE_EXE_LINKER_FLAGS
-      "${NEW_FLAGS} /NODEFAULTLIB:\"MSVCRT.lib\" /NODEFAULTLIB:\"MSVCRTd.lib\" /LTCG /LARGEADDRESSAWARE"
-      CACHE STRING "for MSVC" FORCE
-      )
+    IF(NOT ENBLEND_SHARED)
+        # compile everything for the static C runtime
+        FOREACH(TYPE C CXX)
+          # makefiles use blank configuration
+          FOREACH(CFG "_DEBUG" "_MINSIZEREL" "_RELEASE" "_RELWITHDEBINFO")
+            #MESSAGE("Replacing CMAKE_${TYPE}_FLAGS${CFG}: ${CMAKE_${TYPE}_FLAGS${CFG}}")
+            SET(NEW_FLAGS "${CMAKE_${TYPE}_FLAGS${CFG}}")
+            # fix up static libc flags
+            STRING(REPLACE "/MD" "/MT" NEW_FLAGS "${NEW_FLAGS}")
+            # *FORCE* to override whats already placed into the cache
+            SET(CMAKE_${TYPE}_FLAGS${CFG} "${NEW_FLAGS}" CACHE STRING
+              "CMAKE_${TYPE}_FLAGS${CFG} (overwritten to ensure static build)" FORCE)
+            #MESSAGE("New       CMAKE_${TYPE}_FLAGS${CFG}: ${CMAKE_${TYPE}_FLAGS${CFG}}")
+          ENDFOREACH(CFG)
+        ENDFOREACH(TYPE)
+        # link only with the static C runtime !! THIS IS A MUST !!
+        SET(NEW_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
+        # ensure that the flags are not duplicated on subsequent runs
+        STRING(REPLACE " /NODEFAULTLIB:\"MSVCRT.lib\" /NODEFAULTLIB:\"MSVCRTd.lib\" /LTCG /LARGEADDRESSAWARE" "" NEW_FLAGS "${NEW_FLAGS}")
+        # note that flag names (NODEFAULTLIB) etc.) are case sensitive
+        SET( CMAKE_EXE_LINKER_FLAGS
+          "${NEW_FLAGS} /NODEFAULTLIB:\"MSVCRT.lib\" /NODEFAULTLIB:\"MSVCRTd.lib\" /LTCG /LARGEADDRESSAWARE"
+          CACHE STRING "for MSVC" FORCE
+          )
+    ENDIF()
 
     # Maximize speed
     STRING(REPLACE " /O2 " " /Ox /GL " CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
