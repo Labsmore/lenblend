@@ -1495,7 +1495,7 @@ void enfuseMain(const FileNameList& anInputFileNameList,
                                            junkBB,
                                            WrapAround != OpenBoundaries);
 
-    std::vector<ImagePyramidType*> *resultLP = nullptr;
+    Pyramid<ImagePyramidType> resultLP;
 
     m = 0;
     while (!imageList.empty()) {
@@ -1507,7 +1507,7 @@ void enfuseMain(const FileNameList& anInputFileNameList,
 
         // imageLP is constructed using the image's own alpha channel
         // as the boundary for extrapolation.
-        std::vector<ImagePyramidType*> *imageLP =
+        Pyramid<ImagePyramidType> imageLP =
             laplacianPyramid<ImageType, AlphaType, ImagePyramidType,
                              ImagePyramidIntegerBits, ImagePyramidFractionBits,
                              SKIPSMImagePixelType, SKIPSMAlphaPixelType>(
@@ -1536,7 +1536,7 @@ void enfuseMain(const FileNameList& anInputFileNameList,
 
         // maskGP is constructed using the union of the input alpha channels
         // as the boundary for extrapolation.
-        std::vector<MaskPyramidType*> *maskGP =
+        Pyramid<MaskPyramidType> maskGP =
             gaussianPyramid<MaskType, AlphaType, MaskPyramidType,
             MaskPyramidIntegerBits, MaskPyramidFractionBits,
             SKIPSMMaskPixelType, SKIPSMAlphaPixelType>
@@ -1557,34 +1557,30 @@ void enfuseMain(const FileNameList& anInputFileNameList,
             MaskPyramidFractionBits> maskConvertFunctor;
         MaskPyramidPixelType maxMaskPyramidPixelValue = maskConvertFunctor(maxMaskPixelType);
 
-        for (unsigned int i = 0; i < maskGP->size(); ++i) {
+        for (unsigned int i = 0; i < maskGP.size(); ++i) {
             // Multiply image lp with the mask gp.
-            vigra::omp::combineTwoImages(srcImageRange(*((*imageLP)[i])),
-                                         srcImage(*((*maskGP)[i])),
-                                         destImage(*((*imageLP)[i])),
+            vigra::omp::combineTwoImages(srcImageRange(*imageLP[i]),
+                                         srcImage(*maskGP[i]),
+                                         destImage(*imageLP[i]),
                                          ImageMaskMultiplyFunctor<MaskPyramidPixelType>(maxMaskPyramidPixelValue));
-
-            // Done with maskGP.
-            delete (*maskGP)[i];
         }
-        delete maskGP;
+        maskGP.clear();
 
         //std::ostringstream oss3;
         //oss3 << "multLP" << m << "_";
         //exportPyramid<ImagePyramidType>(imageLP, oss3.str().c_str());
 
-        if (resultLP != nullptr) {
+        if (!resultLP.empty()) {
             // Add imageLP to resultLP.
-            for (unsigned int i = 0; i < imageLP->size(); ++i) {
-                vigra::omp::combineTwoImages(srcImageRange(*((*imageLP)[i])),
-                                             srcImage(*((*resultLP)[i])),
-                                             destImage(*((*resultLP)[i])),
+            for (unsigned int i = 0; i < imageLP.size(); ++i) {
+                vigra::omp::combineTwoImages(srcImageRange(*imageLP[i]),
+                                             srcImage(*resultLP[i]),
+                                             destImage(*resultLP[i]),
                                              Arg1() + Arg2());
-                delete (*imageLP)[i];
             }
-            delete imageLP;
+            imageLP.clear();
         } else {
-            resultLP = imageLP;
+            resultLP = std::move(imageLP);
         }
 
         //std::ostringstream oss4;
@@ -1604,15 +1600,12 @@ void enfuseMain(const FileNameList& anInputFileNameList,
 
     copyFromPyramidImageIf<ImagePyramidType, AlphaType, ImageType,
                            ImagePyramidIntegerBits, ImagePyramidFractionBits>
-        (srcImageRange(*((*resultLP)[0])),
+        (srcImageRange(*resultLP[0]),
          maskImage(*(outputPair.second)),
          destImage(*(outputPair.first)));
 
     // Delete result pyramid.
-    for (unsigned int i = 0; i < resultLP->size(); ++i) {
-        delete (*resultLP)[i];
-    }
-    delete resultLP;
+    resultLP.clear();
 
     checkpoint(outputPair, anOutputImageInfo);
 

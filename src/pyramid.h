@@ -26,6 +26,7 @@
 #endif
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include <vigra/convolution.hxx>
@@ -46,6 +47,48 @@ template <typename t> inline static t imul5(t a_value) {return 5 * a_value;}
 template <typename t> inline static t imul4(t a_value) {return 4 * a_value;}
 template <typename t> inline static t imul11(t a_value) {return 11 * a_value;}
 template <typename t> inline static t amul6(t an_alpha) {return 6 * an_alpha;}
+
+
+template <typename ImageType>
+class Pyramid {
+public:
+    Pyramid() = default;
+    Pyramid(const Pyramid& p): data_(p.size(), nullptr) {
+        for (size_t i = 0; i < p.size(); i++) {
+            int w = p[i]->width();
+            int h = p[i]->height();
+            data_[i] = new ImageType(w, h);
+            vigra::copyImage(srcImageRange(*p[i]), destImage(*data_[i]));
+        }
+    }
+    Pyramid(Pyramid&& p) = default;
+    Pyramid& operator= (const Pyramid& p) {
+        this->clear();
+        *this = Pyramid(p);
+    }
+    Pyramid& operator=(Pyramid&& p) = default;
+    ~Pyramid() {
+        clear();
+    }
+
+    const auto operator[] (int64_t i) const { return data_[i]; }
+    auto operator[] (int64_t i) { return data_[i]; }
+
+    void clear() { 
+        for (auto im : data_) { delete im; }
+        data_.clear();
+    }
+
+    // takes ownership
+    void push_back(ImageType* pp) {
+        data_.push_back(pp);
+    }
+    constexpr auto size() const { return data_.size(); }
+    [[nodiscard]] constexpr bool empty() const { return data_.empty(); }
+
+private:
+    std::vector<ImageType*> data_;
+};
 
 
 /** Calculate the half-width of a n-level filter.
@@ -1467,7 +1510,7 @@ expand(bool add, bool wraparound,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-std::vector<PyramidImageType*>*
+Pyramid<PyramidImageType>
 gaussianPyramid(unsigned int numLevels,
                 bool wraparound,
                 typename SrcImageType::const_traverser src_upperleft,
@@ -1476,7 +1519,7 @@ gaussianPyramid(unsigned int numLevels,
                 typename AlphaImageType::const_traverser alpha_upperleft,
                 typename AlphaImageType::ConstAccessor aa)
 {
-    std::vector<PyramidImageType*>* gp = new std::vector<PyramidImageType*>();
+    Pyramid<PyramidImageType> gp;
 
     // Size of pyramid level 0
     int w = src_lowerright.x - src_upperleft.x;
@@ -1489,7 +1532,7 @@ gaussianPyramid(unsigned int numLevels,
     copyToPyramidImage<SrcImageType, PyramidImageType, PyramidIntegerBits, PyramidFractionBits>
         (src_upperleft, src_lowerright, sa, gp0->upperLeft(), gp0->accessor());
 
-    gp->push_back(gp0);
+    gp.push_back(gp0);
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << command << ": info: generating Gaussian pyramid:  g0";
@@ -1524,13 +1567,10 @@ gaussianPyramid(unsigned int numLevels,
                  destImageRange(*gpn), destImageRange(*nextA));
         }
 
-        gp->push_back(gpn);
+        gp.push_back(gpn);
         lastGP = gpn;
-        delete lastA;
         lastA = nextA;
     }
-
-    delete lastA;
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << std::endl;
@@ -1544,7 +1584,7 @@ gaussianPyramid(unsigned int numLevels,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-inline std::vector<PyramidImageType*>*
+inline Pyramid<PyramidImageType>
 gaussianPyramid(unsigned int numLevels,
                 bool wraparound,
                 vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
@@ -1562,14 +1602,14 @@ gaussianPyramid(unsigned int numLevels,
 template <typename SrcImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType>
-std::vector<PyramidImageType*>*
+Pyramid<PyramidImageType>
 gaussianPyramid(unsigned int numLevels,
                 bool wraparound,
                 typename SrcImageType::const_traverser src_upperleft,
                 typename SrcImageType::const_traverser src_lowerright,
                 typename SrcImageType::ConstAccessor sa)
 {
-    std::vector<PyramidImageType*>* gp = new std::vector<PyramidImageType*>();
+    Pyramid<PyramidImageType> gp;
 
     // Size of pyramid level 0
     int w = src_lowerright.x - src_upperleft.x;
@@ -1583,7 +1623,7 @@ gaussianPyramid(unsigned int numLevels,
         (src_upperleft, src_lowerright, sa,
          gp0->upperLeft(), gp0->accessor());
 
-    gp->push_back(gp0);
+    gp.push_back(gp0);
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << command << ": info: generating Gaussian pyramid:  g0";
@@ -1606,7 +1646,7 @@ gaussianPyramid(unsigned int numLevels,
 
         reduce<SKIPSMImagePixelType>(wraparound, srcImageRange(*lastGP), destImageRange(*gpn));
 
-        gp->push_back(gpn);
+        gp.push_back(gpn);
         lastGP = gpn;
     }
 
@@ -1622,7 +1662,7 @@ gaussianPyramid(unsigned int numLevels,
 template <typename SrcImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType>
-inline static std::vector<PyramidImageType*>*
+inline static Pyramid<PyramidImageType>
 gaussianPyramid(unsigned int numLevels,
                 bool wraparound,
                 vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src)
@@ -1646,7 +1686,7 @@ gaussianPyramid(unsigned int numLevels,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-std::vector<PyramidImageType*>*
+Pyramid<PyramidImageType>
 laplacianPyramid(const char* exportName, unsigned int numLevels,
                  bool wraparound,
                  typename SrcImageType::const_traverser src_upperleft,
@@ -1656,7 +1696,7 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
                  typename AlphaImageType::ConstAccessor aa)
 {
     // First create a Gaussian pyramid.
-    std::vector <PyramidImageType*>* gp =
+    auto gp =
         gaussianPyramid<SrcImageType, AlphaImageType, PyramidImageType,
                         PyramidIntegerBits, PyramidFractionBits,
                         SKIPSMImagePixelType, SKIPSMAlphaPixelType>(numLevels, wraparound,
@@ -1678,51 +1718,14 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
             std::cerr.flush();
         }
 
-        //if (l == 4) {
-        //    int dst_w = (*((*gp)[l])).width();
-        //    cout << "dst_w=" << dst_w << std::endl;
-        //    cout << std::endl << "pre-expand l4 gp:" << std::endl;
-        //    for (int y = 30; y < 35; y++) {
-        //        cout << "y=" << y << std::endl;
-        //        for (int x = -4; x < 4; ++x) {
-        //            int modX = (x < 0) ? x+dst_w : x;
-        //            cout << (*((*gp)[l]))(modX,y) << std::endl;
-        //        }
-        //    }
-        //    int src_w = (*((*gp)[l+1])).width();
-        //    cout << "src_w=" << src_w << std::endl;
-        //    cout << std::endl << "l5 gp:" << std::endl;
-        //    for (int y = 15; y < 18; y++) {
-        //        cout << "y=" << y << std::endl;
-        //        for (int x = -2; x < 2; ++x) {
-        //            int modX = (x < 0) ? x+src_w : x;
-        //            cout << (*((*gp)[l+1]))(modX,y) << std::endl;
-        //        }
-        //    }
-        //}
-
         expand<SKIPSMImagePixelType>(false, wraparound,
-                                     srcImageRange(*((*gp)[l+1])),
-                                     destImageRange(*((*gp)[l])));
-
-        //if (l == 4) {
-        //    int dst_w = (*((*gp)[l])).width();
-        //    cout << std::endl << "post-expand l4 gp:" << std::endl;
-        //    for (int y = 30; y < 35; y++) {
-        //        cout << "y=" << y << std::endl;
-        //        for (int x = -4; x < 4; ++x) {
-        //            int modX = (x < 0) ? x+dst_w : x;
-        //            cout << (*((*gp)[l]))(modX,y) << std::endl;
-        //        }
-        //    }
-        //}
+                                     srcImageRange(*(gp[l+1])),
+                                     destImageRange(*(gp[l])));
     }
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << " l" << (numLevels-1) << std::endl;
     }
-
-    //exportPyramid(gp, exportName);
 
     return gp;
 }
@@ -1732,7 +1735,7 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-inline std::vector<PyramidImageType*>*
+inline Pyramid<PyramidImageType>
 laplacianPyramid(const char* exportName, unsigned int numLevels,
                  bool wraparound,
                  vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
@@ -1756,25 +1759,25 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
 /** Collapse the given Laplacian pyramid. */
 template <typename SKIPSMImagePixelType, typename PyramidImageType>
 void
-collapsePyramid(bool wraparound, std::vector<PyramidImageType*>* p)
+collapsePyramid(bool wraparound, Pyramid<PyramidImageType>& p)
 {
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << command << ": info: collapsing Laplacian pyramid: "
-             << "l" << p->size() - 1;
+             << "l" << p.size() - 1;
         std::cerr.flush();
     }
 
     // For each level, add the expansion of the next level.
     // Work backwards from the smallest level to the largest.
-    for (int l = (p->size()-2); l >= 0; l--) {
+    for (int l = (p.size()-2); l >= 0; l--) {
         if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
             std::cerr << " l" << l;
             std::cerr.flush();
         }
 
         expand<SKIPSMImagePixelType>(true, wraparound,
-                                     srcImageRange(*((*p)[l + 1])),
-                                     destImageRange(*((*p)[l])));
+                                     srcImageRange(*p[l + 1]),
+                                     destImageRange(*p[l]));
     }
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
@@ -1784,9 +1787,9 @@ collapsePyramid(bool wraparound, std::vector<PyramidImageType*>* p)
 
 
 // Export a scalar pyramid as a set of UINT16 tiff files.
-template <typename SKIPSMImagePyramidType, typename PyramidImageType>
+template <typename PyramidImageType>
 void
-exportPyramid(std::vector<PyramidImageType*>* v, const char* prefix, vigra::VigraTrueType)
+exportPyramid(Pyramid<PyramidImageType>& v, const char* prefix, vigra::VigraTrueType)
 {
     typedef typename PyramidImageType::value_type PyramidValueType;
 
@@ -1796,13 +1799,13 @@ exportPyramid(std::vector<PyramidImageType*>* v, const char* prefix, vigra::Vigr
     //}
     //collapsePyramid<SKIPSMImagePyramidType, PyramidImageType>(false, v);
 
-    for (unsigned int i = 0; i < v->size(); i++) {
+    for (unsigned int i = 0; i < v.size(); i++) {
         char filenameBuf[512];
         snprintf(filenameBuf, 512, "%s%04u.tif", prefix, i);
 
         // Rescale the pyramid values to fit in UINT16.
-        vigra::UInt16Image usPyramid((*v)[i]->width(), (*v)[i]->height());
-        vigra::omp::transformImage(srcImageRange(*((*v)[i])), destImage(usPyramid),
+        vigra::UInt16Image usPyramid(v[i]->width(), v[i]->height());
+        vigra::omp::transformImage(srcImageRange(*(v[i])), destImage(usPyramid),
                                    vigra::linearRangeMapping(vigra::NumericTraits<PyramidValueType>::min(),
                                                              vigra::NumericTraits<PyramidValueType>::max(),
                                                              vigra::NumericTraits<vigra::UInt16>::min(),
@@ -1815,9 +1818,9 @@ exportPyramid(std::vector<PyramidImageType*>* v, const char* prefix, vigra::Vigr
 
 
 // Export a vector pyramid as a set of UINT16 tiff files.
-template <typename SKIPSMImagePyramidType, typename PyramidImageType>
+template </*typename SKIPSMImagePyramidType, */ typename PyramidImageType>
 void
-exportPyramid(std::vector<PyramidImageType*> *v, const char *prefix, vigra::VigraFalseType)
+exportPyramid(Pyramid<PyramidImageType>& v, const char *prefix, vigra::VigraFalseType)
 {
     typedef typename PyramidImageType::value_type PyramidVectorType;
     typedef typename PyramidVectorType::value_type PyramidValueType;
@@ -1847,12 +1850,12 @@ exportPyramid(std::vector<PyramidImageType*> *v, const char *prefix, vigra::Vigr
 
 
 // Export a pyramid as a set of UINT16 tiff files.
-template <typename SKIPSMImagePyramidType, typename PyramidImageType>
+template <typename PyramidImageType>
 void
-exportPyramid(std::vector<PyramidImageType*>* v, const char* prefix)
+exportPyramid(Pyramid<PyramidImageType>& v, const char* prefix)
 {
     typedef typename vigra::NumericTraits<typename PyramidImageType::value_type>::isScalar pyramid_is_scalar;
-    exportPyramid<SKIPSMImagePyramidType, PyramidImageType>(v, prefix, pyramid_is_scalar());
+    exportPyramid<PyramidImageType>(v, prefix, pyramid_is_scalar());
 }
 
 } // namespace enblend

@@ -381,13 +381,13 @@ void enblendMain(const FileNameList& anInputFileNameList,
         roiBB_uBB.moveBy(-uBB.upperLeft());
 
         // Build Gaussian pyramid from mask.
-        std::vector<MaskPyramidType*> *maskGP =
+        Pyramid<MaskPyramidType> maskGP =
             gaussianPyramid<MaskType, MaskPyramidType,
                             MaskPyramidIntegerBits, MaskPyramidFractionBits,
                             SKIPSMMaskPixelType>(numLevels, wraparoundForBlend,
                                                  vigra_ext::apply(roiBB_uBB, srcImageRange(*mask)));
 #ifdef DEBUG_EXPORT_PYRAMID
-        exportPyramid<SKIPSMMaskPixelType, MaskPyramidType>(maskGP, "mask");
+        exportPyramid<MaskPyramidType>(maskGP, "mask");
 #endif
 
         // mem usage before = MaskType*ubb + 2*anInputUnion*ImageValueType + 2*anInputUnion*AlphaValueType
@@ -416,11 +416,11 @@ void enblendMain(const FileNameList& anInputFileNameList,
         //                   (4/3)*roiBB*MaskPyramidType
 
         // Build Laplacian pyramid from white image.
-        std::vector<ImagePyramidType*>* whiteLP =
+        auto whiteLP =
             laplacianPyramid<ImageType, AlphaType, ImagePyramidType,
                              ImagePyramidIntegerBits, ImagePyramidFractionBits,
                              SKIPSMImagePixelType, SKIPSMAlphaPixelType>
-            ("whiteGP",
+            ("whiteLP",
              numLevels, wraparoundForBlend,
              vigra_ext::apply(roiBB, srcImageRange(*(whitePair.first))),
              vigra_ext::apply(roiBB, maskImage(*(whitePair.second))));
@@ -436,17 +436,17 @@ void enblendMain(const FileNameList& anInputFileNameList,
         //                   + (4/3)*roiBB*MaskPyramidType + (4/3)*roiBB*ImagePyramidType
 
         // Build Laplacian pyramid from black image.
-        std::vector<ImagePyramidType*>* blackLP =
+        auto blackLP =
             laplacianPyramid<ImageType, AlphaType, ImagePyramidType,
                              ImagePyramidIntegerBits, ImagePyramidFractionBits,
                              SKIPSMImagePixelType, SKIPSMAlphaPixelType>
-            ("blackGP",
+            ("blackLP",
              numLevels, wraparoundForBlend,
              vigra_ext::apply(roiBB, srcImageRange(*(blackPair.first))),
              vigra_ext::apply(roiBB, maskImage(*(blackPair.second))));
 
 #ifdef DEBUG_EXPORT_PYRAMID
-        exportPyramid<SKIPSMImagePixelType, ImagePyramidType>(blackLP, "enblend_black_lp");
+        exportPyramid<ImagePyramidType>(blackLP, "enblend_black_lp");
 #endif
 
         // Peak memory xsection is here!
@@ -475,28 +475,22 @@ void enblendMain(const FileNameList& anInputFileNameList,
 
         // delete mask pyramid
 #ifdef DEBUG_EXPORT_PYRAMID
-        exportPyramid<SKIPSMMaskPixelType, MaskPyramidType>(maskGP, "enblend_mask_gp");
+        exportPyramid<MaskPyramidType>(maskGP, "enblend_mask_gp");
 #endif
-        for (unsigned int i = 0; i < maskGP->size(); i++) {
-            delete (*maskGP)[i];
-        }
-        delete maskGP;
+        maskGP.clear();
 
         // mem usage after = anInputUnion*ImageValueType + anInputUnion*AlphaValueType + 2*(4/3)*roiBB*ImagePyramidType
 
         // delete white pyramid
 #ifdef DEBUG_EXPORT_PYRAMID
-        exportPyramid<SKIPSMImagePixelType, ImagePyramidType>(whiteLP, "enblend_white_lp");
+        exportPyramid<ImagePyramidType>(whiteLP, "enblend_white_lp");
 #endif
-        for (unsigned int i = 0; i < whiteLP->size(); i++) {
-            delete (*whiteLP)[i];
-        }
-        delete whiteLP;
+        whiteLP.clear();
 
         // mem usage after = anInputUnion*ImageValueType + anInputUnion*AlphaValueType + (4/3)*roiBB*ImagePyramidType
 
 #ifdef DEBUG_EXPORT_PYRAMID
-        exportPyramid<SKIPSMImagePixelType, ImagePyramidType>(blackLP, "enblend_blend_lp");
+        exportPyramid<ImagePyramidType>(blackLP, "enblend_blend_lp");
 #endif
 
         // collapse black pyramid
@@ -505,15 +499,11 @@ void enblendMain(const FileNameList& anInputFileNameList,
         // copy collapsed black pyramid into black image ROI, using black alpha mask.
         copyFromPyramidImageIf<ImagePyramidType, MaskType, ImageType,
                                ImagePyramidIntegerBits, ImagePyramidFractionBits>
-            (srcImageRange(*((*blackLP)[0])),
+            (srcImageRange(*blackLP[0]),
              vigra_ext::apply(roiBB, maskImage(*(blackPair.second))),
              vigra_ext::apply(roiBB, destImage(*(blackPair.first))));
 
-        // delete black pyramid
-        for (unsigned int i = 0; i < blackLP->size(); i++) {
-            delete (*blackLP)[i];
-        }
-        delete blackLP;
+        blackLP.clear();
 
         // mem usage after = anInputUnion*ImageValueType + anInputUnion*AlphaValueType
 

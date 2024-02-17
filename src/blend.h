@@ -31,6 +31,7 @@
 #include <vigra/numerictraits.hxx>
 
 #include "fixmath.h"
+#include "pyramid.h"
 
 
 namespace enblend {
@@ -80,9 +81,9 @@ protected:
  */
 template <typename MaskPyramidType, typename ImagePyramidType>
 void
-blend(std::vector<MaskPyramidType*>* maskGP,
-      std::vector<ImagePyramidType*>* whiteLP,
-      std::vector<ImagePyramidType*>* blackLP,
+blend(Pyramid<MaskPyramidType>& maskGP,
+      Pyramid<ImagePyramidType>& whiteLP,
+      Pyramid<ImagePyramidType>& blackLP,
       typename MaskPyramidType::value_type maskPyramidWhiteValue)
 {
     if (Verbose >= VERBOSE_BLEND_MESSAGES) {
@@ -98,16 +99,16 @@ blend(std::vector<MaskPyramidType*>* maskGP,
 #pragma omp single nowait
         {
 #endif
-            for (unsigned int layer = 0; layer < maskGP->size(); layer++) {
+            for (unsigned int layer = 0; layer < maskGP.size(); layer++) {
                 if (Verbose >= VERBOSE_BLEND_MESSAGES) {
                     std::cerr << " l" << layer;
                     std::cerr.flush();
                 }
 
-                vigra::omp::combineThreeImages(srcImageRange(*((*maskGP)[layer])),
-                                               srcImage(*((*whiteLP)[layer])),
-                                               srcImage(*((*blackLP)[layer])),
-                                               destImage(*((*blackLP)[layer])),
+                vigra::omp::combineThreeImages(srcImageRange(*maskGP[layer]),
+                                               srcImage(*whiteLP[layer]),
+                                               srcImage(*blackLP[layer]),
+                                               destImage(*blackLP[layer]),
                                                CartesianBlendFunctor<typename MaskPyramidType::value_type>(maskPyramidWhiteValue));
             }
 #ifdef OPENMP
