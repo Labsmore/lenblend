@@ -299,7 +299,7 @@ import(const vigra::ImageImportInfo& info,
  */
 template <typename ImageType, typename AlphaType>
 std::pair<ImageType*, AlphaType*>
-assemble(std::list<vigra::ImageImportInfo*>& imageInfoList, vigra::Rect2D& inputUnion, vigra::Rect2D& bb)
+assemble(std::list<vigra::ImageImportInfo*>& imageInfoList, const vigra::Rect2D& inputUnion, vigra::Rect2D& bb)
 {
     typedef typename AlphaType::traverser AlphaIteratorType;
     typedef typename AlphaType::Accessor AlphaAccessor;

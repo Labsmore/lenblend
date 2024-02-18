@@ -57,7 +57,7 @@ template <typename ImagePixelType>
 void enblendMain(const FileNameList& anInputFileNameList,
                  const std::list<vigra::ImageImportInfo*>& anImageInfoList,
                  vigra::ImageExportInfo& anOutputImageInfo,
-                 vigra::Rect2D& anInputUnion)
+                 const vigra::Rect2D& anInputUnion)
 {
     typedef typename EnblendNumericTraits<ImagePixelType>::ImagePixelComponentType ImagePixelComponentType;
     typedef typename EnblendNumericTraits<ImagePixelType>::ImageType ImageType;
@@ -135,7 +135,7 @@ void enblendMain(const FileNameList& anInputFileNameList,
         // mem usage after = 2*anInputUnion*ImageValueType + 2*anInputUnion*AlphaValueType
 
         // Union bounding box of whiteImage and blackImage.
-        vigra::Rect2D uBB = blackBB | whiteBB;
+        const vigra::Rect2D uBB = blackBB | whiteBB;
 
         if (Verbose >= VERBOSE_UBB_MESSAGES) {
             std::cerr << command
@@ -145,8 +145,8 @@ void enblendMain(const FileNameList& anInputFileNameList,
         }
 
         // Intersection bounding box of whiteImage and blackImage.
-        vigra::Rect2D iBB = blackBB & whiteBB;
-        bool iBBValid = !iBB.isEmpty();
+        const vigra::Rect2D iBB = blackBB & whiteBB;
+        const bool iBBValid = !iBB.isEmpty();
 
         if (Verbose >= VERBOSE_IBB_MESSAGES) {
             std::cerr << command << ": info: image intersection bounding box: ";
