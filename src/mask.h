@@ -470,7 +470,7 @@ fillContourScanLine(MaskType* mask, const Contour& contour, const vigra::Diff2D&
     vigra_ext::fill_polygon(mask->upperLeft() + offset, mask->lowerRight() + offset,
                             XorAccessor<MaskPixelType, MaskAccessor>(mask->accessor()),
                             polygon.begin(), polygon.end(),
-                            ~MaskPixelType());
+                            std::numeric_limits<MaskPixelType>::max());
 }
 
 
@@ -489,7 +489,7 @@ fillContourScanLineActive(MaskType* mask, const Contour& contour, const vigra::D
     vigra_ext::fill_polygon_active(mask->upperLeft() + offset, mask->lowerRight() + offset,
                                    XorAccessor<MaskPixelType, MaskAccessor>(mask->accessor()),
                                    polygon.begin(), polygon.end(),
-                                   ~MaskPixelType());
+                                   std::numeric_limits<MaskPixelType>::max());
 }
 
 
