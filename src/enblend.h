@@ -266,7 +266,7 @@ void enblendMain(const FileNameList& anInputFileNameList,
             bytes = std::max(bytesDuringMask, bytesAfterMask);
 
             std::cerr << command << ": info: estimated space required for mask generation: "
-                      << static_cast<int>(ceil(bytes / 1000000.0))
+                      << static_cast<int>(std::ceil(bytes / 1000000.0))
                       << "MB" << std::endl;
         }
 
@@ -369,7 +369,7 @@ void enblendMain(const FileNameList& anInputFileNameList,
                                          + sizeof(SKIPSMAlphaPixelType));
 
             std::cerr << command << ": info: estimated space required for this blend step: "
-                      << static_cast<int>(ceil(bytes / 1000000.0))
+                      << static_cast<int>(std::ceil(bytes / 1000000.0))
                       << "MB" << std::endl;
         }
 
