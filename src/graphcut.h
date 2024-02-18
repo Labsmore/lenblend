@@ -133,8 +133,6 @@ namespace enblend
         IMAGETYPE<MaskPixelType> overlap(iBB.lowerRight() - iBB.upperLeft() + vigra::Diff2D(2, 2));
         IteratorType nftIter = nft.upperLeft();
         IteratorType previous;
-        Circulator* circ;
-        Circulator* end;
         bool offTheBorder = false;
         bool inOverlap = false;
         bool ready = false;
@@ -173,8 +171,8 @@ namespace enblend
         exportImage(srcImageRange(overlap), ImageExportInfo("./debug/overlap.tif").setPixelType("UINT8"));
 #endif
 
-        circ = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
-        end = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        Circulator* circ = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        Circulator* end = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
 
         previous = circ->outerPixel();
 
