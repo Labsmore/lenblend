@@ -322,7 +322,7 @@ public:
         sum_(0.0), sum_of_squares_(0.0), count_(0.0), pred_(aPredicate) {}
 
     void reset() {
-        count_ = 0.0;
+        sum_ = 0.0;
         sum_of_squares_ = 0.0;
         count_ = 0.0;
     }
