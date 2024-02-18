@@ -1510,16 +1510,18 @@ expand(bool add, bool wraparound,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-Pyramid<PyramidImageType>
-gaussianPyramid(unsigned int numLevels,
-                bool wraparound,
-                typename SrcImageType::const_traverser src_upperleft,
-                typename SrcImageType::const_traverser src_lowerright,
-                typename SrcImageType::ConstAccessor sa,
-                typename AlphaImageType::const_traverser alpha_upperleft,
-                typename AlphaImageType::ConstAccessor aa)
+std::pair<Pyramid<PyramidImageType>, Pyramid<AlphaImageType>>
+gaussianPyramidAlphaImpl(unsigned int numLevels,
+                         bool wraparound,
+                         typename SrcImageType::const_traverser src_upperleft,
+                         typename SrcImageType::const_traverser src_lowerright,
+                         typename SrcImageType::ConstAccessor sa,
+                         typename AlphaImageType::const_traverser alpha_upperleft,
+                         typename AlphaImageType::ConstAccessor aa,
+                         bool generateAlphaPyramid)
 {
     Pyramid<PyramidImageType> gp;
+    Pyramid<AlphaImageType> gpa;  // only gets populated if generateAlphaPyramid
 
     // Size of pyramid level 0
     int w = src_lowerright.x - src_upperleft.x;
@@ -1533,6 +1535,13 @@ gaussianPyramid(unsigned int numLevels,
         (src_upperleft, src_lowerright, sa, gp0->upperLeft(), gp0->accessor());
 
     gp.push_back(gp0);
+
+    if (generateAlphaPyramid) {
+        AlphaImageType* gpa0 = new AlphaImageType(w, h);
+        vigra::omp::copyImage(alpha_upperleft, alpha_upperleft + vigra::Diff2D(w, h), aa,
+                              gpa0->upperLeft(), gpa0->accessor());
+        gpa.push_back(gpa0);
+    }
 
     if (Verbose >= VERBOSE_PYRAMID_MESSAGES) {
         std::cerr << command << ": info: generating Gaussian pyramid:  g0";
@@ -1568,6 +1577,9 @@ gaussianPyramid(unsigned int numLevels,
         }
 
         gp.push_back(gpn);
+        if (generateAlphaPyramid) {
+            gpa.push_back(nextA);
+        }
         lastGP = gpn;
         lastA = nextA;
     }
@@ -1576,7 +1588,7 @@ gaussianPyramid(unsigned int numLevels,
         std::cerr << std::endl;
     }
 
-    return gp;
+    return {std::move(gp), std::move(gpa)};
 }
 
 
@@ -1590,11 +1602,32 @@ gaussianPyramid(unsigned int numLevels,
                 vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
                 vigra::pair<typename AlphaImageType::const_traverser, typename AlphaImageType::ConstAccessor> alpha)
 {
+    const bool generateAlphaPyramid = false;
+    auto [pi, pa] = gaussianPyramidAlphaImpl<SrcImageType, AlphaImageType, PyramidImageType,
+                                             PyramidIntegerBits, PyramidFractionBits,
+                                             SKIPSMImagePixelType, SKIPSMAlphaPixelType>(numLevels, wraparound,
+                                                                       src.first, src.second, src.third,
+                                                                       alpha.first, alpha.second, generateAlphaPyramid);
+    return std::move(pi);
+}
+
+
+// Version using argument object factories, and returns an alpha pyramid
+template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
+          int PyramidIntegerBits, int PyramidFractionBits,
+          typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
+inline std::pair<Pyramid<PyramidImageType>, Pyramid<AlphaImageType>>
+gaussianPyramidPair(unsigned int numLevels,
+                    bool wraparound,
+                    vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
+                    vigra::pair<typename AlphaImageType::const_traverser, typename AlphaImageType::ConstAccessor> alpha)
+{
+    const bool generateAlphaPyramid = true;
     return gaussianPyramid<SrcImageType, AlphaImageType, PyramidImageType,
                            PyramidIntegerBits, PyramidFractionBits,
                            SKIPSMImagePixelType, SKIPSMAlphaPixelType>(numLevels, wraparound,
                                                                        src.first, src.second, src.third,
-                                                                       alpha.first, alpha.second);
+                                                                       alpha.first, alpha.second, generateAlphaPyramid);
 }
 
 
@@ -1686,22 +1719,23 @@ gaussianPyramid(unsigned int numLevels,
 template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
           int PyramidIntegerBits, int PyramidFractionBits,
           typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
-Pyramid<PyramidImageType>
-laplacianPyramid(const char* exportName, unsigned int numLevels,
-                 bool wraparound,
-                 typename SrcImageType::const_traverser src_upperleft,
-                 typename SrcImageType::const_traverser src_lowerright,
-                 typename SrcImageType::ConstAccessor sa,
-                 typename AlphaImageType::const_traverser alpha_upperleft,
-                 typename AlphaImageType::ConstAccessor aa)
+static std::pair<Pyramid<PyramidImageType>, Pyramid<AlphaImageType>>
+laplacianPyramidAlphaImpl(const char* exportName, unsigned int numLevels,
+                          bool wraparound,
+                          typename SrcImageType::const_traverser src_upperleft,
+                          typename SrcImageType::const_traverser src_lowerright,
+                          typename SrcImageType::ConstAccessor sa,
+                          typename AlphaImageType::const_traverser alpha_upperleft,
+                          typename AlphaImageType::ConstAccessor aa,
+                          bool generateAlphaPyramid)
 {
     // First create a Gaussian pyramid.
-    auto gp =
-        gaussianPyramid<SrcImageType, AlphaImageType, PyramidImageType,
-                        PyramidIntegerBits, PyramidFractionBits,
-                        SKIPSMImagePixelType, SKIPSMAlphaPixelType>(numLevels, wraparound,
+    auto [gp, gpa] =
+        gaussianPyramidAlphaImpl<SrcImageType, AlphaImageType, PyramidImageType,
+                                 PyramidIntegerBits, PyramidFractionBits,
+                                 SKIPSMImagePixelType, SKIPSMAlphaPixelType>(numLevels, wraparound,
                                                                     src_upperleft, src_lowerright, sa,
-                                                                    alpha_upperleft, aa);
+                                                                    alpha_upperleft, aa, generateAlphaPyramid);
 
     //exportPyramid(gp, exportName);
 
@@ -1727,7 +1761,7 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
         std::cerr << " l" << (numLevels-1) << std::endl;
     }
 
-    return gp;
+    return {std::move(gp), std::move(gpa)};
 }
 
 
@@ -1741,11 +1775,32 @@ laplacianPyramid(const char* exportName, unsigned int numLevels,
                  vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
                  vigra::pair<typename AlphaImageType::const_traverser, typename AlphaImageType::ConstAccessor> alpha)
 {
-    return laplacianPyramid<SrcImageType, AlphaImageType, PyramidImageType, PyramidIntegerBits, PyramidFractionBits, SKIPSMImagePixelType, SKIPSMAlphaPixelType>
+    const bool generateAlphaPyramid = false;
+    auto [pi, pa] = laplacianPyramidAlphaImpl<SrcImageType, AlphaImageType, PyramidImageType, PyramidIntegerBits, PyramidFractionBits, SKIPSMImagePixelType, SKIPSMAlphaPixelType>
         (exportName,
          numLevels, wraparound,
          src.first, src.second, src.third,
-         alpha.first, alpha.second);
+         alpha.first, alpha.second, generateAlphaPyramid);
+    return std::move(pi);
+}
+
+
+// Version using argument object factories, and returns an alpha pyramid
+template <typename SrcImageType, typename AlphaImageType, typename PyramidImageType,
+          int PyramidIntegerBits, int PyramidFractionBits,
+          typename SKIPSMImagePixelType, typename SKIPSMAlphaPixelType>
+inline std::pair<Pyramid<PyramidImageType>, Pyramid<AlphaImageType>>
+laplacianPyramidPair(const char* exportName, unsigned int numLevels,
+                     bool wraparound,
+                     vigra::triple<typename SrcImageType::const_traverser, typename SrcImageType::const_traverser, typename SrcImageType::ConstAccessor> src,
+                     vigra::pair<typename AlphaImageType::const_traverser, typename AlphaImageType::ConstAccessor> alpha)
+{
+    const bool generateAlphaPyramid = true;
+    return laplacianPyramidAlphaImpl<SrcImageType, AlphaImageType, PyramidImageType, PyramidIntegerBits, PyramidFractionBits, SKIPSMImagePixelType, SKIPSMAlphaPixelType>
+        (exportName,
+         numLevels, wraparound,
+         src.first, src.second, src.third,
+         alpha.first, alpha.second, generateAlphaPyramid);
 }
 
 

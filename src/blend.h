@@ -33,6 +33,7 @@
 #include "fixmath.h"
 #include "pyramid.h"
 
+// #define DEBUG_OOB_PIXELS
 
 namespace enblend {
 
@@ -79,17 +80,24 @@ protected:
 
 /** Blend black and white pyramids using mask pyramid.
  */
-template <typename MaskPyramidType, typename ImagePyramidType>
+template <typename MaskPyramidType, typename ImagePyramidType, typename AlphaPyramidType>
 void
 blend(Pyramid<MaskPyramidType>& maskGP,
       Pyramid<ImagePyramidType>& whiteLP,
+      Pyramid<AlphaPyramidType>& whiteLPa,
       Pyramid<ImagePyramidType>& blackLP,
-      typename MaskPyramidType::value_type maskPyramidWhiteValue)
+      Pyramid<AlphaPyramidType>& blackLPa,
+      typename MaskPyramidType::value_type maskPyramidWhiteValue,
+      unsigned int imageIndex)
 {
     if (Verbose >= VERBOSE_BLEND_MESSAGES) {
         std::cerr << command << ": info: blending layers:             ";
         std::cerr.flush();
     }
+
+#ifdef DEBUG_OOB_PIXELS
+    Pyramid<MaskPyramidType> diffMaskGP(maskGP);
+#endif
 
 #ifdef OPENMP
     omp::scoped_nested(true);
@@ -104,6 +112,29 @@ blend(Pyramid<MaskPyramidType>& maskGP,
                     std::cerr << " l" << layer;
                     std::cerr.flush();
                 }
+                // check that mask layer matches the image content
+                // a small error in the seam finder could result in wrong mask layers
+                // so check the original white/black mask layers if the final mask 
+                // layer is valid, otherwise black patches could be the results of 
+                // blending these invalid areas
+                vigra::omp::combineThreeImages(srcImageRange(*maskGP[layer]),
+                                               srcImage(*whiteLPa[layer]),
+                                               srcImage(*blackLPa[layer]),
+                                               destImage(*maskGP[layer]),
+                                               [maskPyramidWhiteValue] (auto mp, auto wa, auto ba) -> decltype(mp) {
+                                                   if (ba==0 && wa!=0) return maskPyramidWhiteValue;
+                                                   if (ba!=0 && wa==0) return 0;
+                                                   return mp;
+                                               });
+
+#ifdef DEBUG_OOB_PIXELS
+                vigra::omp::combineTwoImages(srcImageRange(*diffMaskGP[layer]),
+                                             srcImage(*maskGP[layer]),
+                                             destImage(*diffMaskGP[layer]),
+                                             [maskPyramidWhiteValue] (auto uc, auto c) { 
+                                                 return (uc != c) ? 0 : maskPyramidWhiteValue;
+                                             });
+#endif
 
                 vigra::omp::combineThreeImages(srcImageRange(*maskGP[layer]),
                                                srcImage(*whiteLP[layer]),
@@ -114,6 +145,13 @@ blend(Pyramid<MaskPyramidType>& maskGP,
 #ifdef OPENMP
         } // omp single
     } // omp parallel
+#endif
+
+#ifdef DEBUG_OOB_PIXELS
+    // diff between corrected and uncorrected mask, ie, completely uniform
+    // unless there were faulty pixels in maskGP
+    const std::string pyramidName = std::string("mask_oob_pixels-") + std::to_string(imageIndex) + std::string("-");
+    exportPyramid(diffMaskGP, pyramidName.c_str(), vigra::VigraTrueType());
 #endif
 
     if (Verbose >= VERBOSE_BLEND_MESSAGES) {

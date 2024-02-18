@@ -416,10 +416,10 @@ void enblendMain(const FileNameList& anInputFileNameList,
         //                   (4/3)*roiBB*MaskPyramidType
 
         // Build Laplacian pyramid from white image.
-        auto whiteLP =
-            laplacianPyramid<ImageType, AlphaType, ImagePyramidType,
-                             ImagePyramidIntegerBits, ImagePyramidFractionBits,
-                             SKIPSMImagePixelType, SKIPSMAlphaPixelType>
+        auto [whiteLP, whiteLPa] =
+            laplacianPyramidPair<ImageType, AlphaType, ImagePyramidType,
+                                 ImagePyramidIntegerBits, ImagePyramidFractionBits,
+                                 SKIPSMImagePixelType, SKIPSMAlphaPixelType>
             ("whiteLP",
              numLevels, wraparoundForBlend,
              vigra_ext::apply(roiBB, srcImageRange(*(whitePair.first))),
@@ -436,10 +436,10 @@ void enblendMain(const FileNameList& anInputFileNameList,
         //                   + (4/3)*roiBB*MaskPyramidType + (4/3)*roiBB*ImagePyramidType
 
         // Build Laplacian pyramid from black image.
-        auto blackLP =
-            laplacianPyramid<ImageType, AlphaType, ImagePyramidType,
-                             ImagePyramidIntegerBits, ImagePyramidFractionBits,
-                             SKIPSMImagePixelType, SKIPSMAlphaPixelType>
+        auto [blackLP, blackLPa] =
+            laplacianPyramidPair<ImageType, AlphaType, ImagePyramidType,
+                                 ImagePyramidIntegerBits, ImagePyramidFractionBits,
+                                 SKIPSMImagePixelType, SKIPSMAlphaPixelType>
             ("blackLP",
              numLevels, wraparoundForBlend,
              vigra_ext::apply(roiBB, srcImageRange(*(blackPair.first))),
@@ -471,7 +471,11 @@ void enblendMain(const FileNameList& anInputFileNameList,
         // Blend pyramids
         ConvertScalarToPyramidFunctor<MaskPixelType, MaskPyramidPixelType,
                                       MaskPyramidIntegerBits, MaskPyramidFractionBits> whiteMask;
-        blend(maskGP, whiteLP, blackLP, whiteMask(vigra::NumericTraits<MaskPixelType>::max()));
+        blend(maskGP, whiteLP, whiteLPa, blackLP, blackLPa, whiteMask(vigra::NumericTraits<MaskPixelType>::max()), m);
+
+        // delete alpha pyramids
+        whiteLPa.clear();
+        blackLPa.clear();
 
         // delete mask pyramid
 #ifdef DEBUG_EXPORT_PYRAMID
