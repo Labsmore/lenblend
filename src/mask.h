@@ -518,15 +518,14 @@ fillContour(MaskType* mask, const Contour& contour, const vigra::Diff2D& offset)
 
 
 template <typename MaskType>
-void
-maskBounds(MaskType* mask, const vigra::Rect2D& uBB, vigra::Rect2D& mBB)
+vigra::Rect2D maskBounds(MaskType* mask, const vigra::Rect2D& uBB)
 {
     typedef typename MaskType::PixelType MaskPixelType;
     typedef typename MaskType::traverser MaskIteratorType;
 
     // Find the bounding box of the mask transition line and put it in mBB.
     // mBB starts out as empty rectangle.
-    mBB = vigra::Rect2D(vigra::Point2D(mask->size()), vigra::Point2D(0, 0));
+    vigra::Rect2D mBB = vigra::Rect2D(vigra::Point2D(mask->size()), vigra::Point2D(0, 0));
 
     MaskIteratorType myPrev = mask->upperLeft();
     MaskIteratorType my = mask->upperLeft() + vigra::Diff2D(0, 1);
@@ -592,6 +591,7 @@ maskBounds(MaskType* mask, const vigra::Rect2D& uBB, vigra::Rect2D& mBB)
     if (Verbose >= VERBOSE_ROIBB_SIZE_MESSAGES) {
         std::cerr << command << ": info: mask transition line bounding box: " << mBB << std::endl;
     }
+    return mBB;
 }
 
 

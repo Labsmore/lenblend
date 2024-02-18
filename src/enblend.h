@@ -283,8 +283,7 @@ void enblendMain(const FileNameList& anInputFileNameList,
                                                        inputFileNameIterator, m);
 
         // Calculate bounding box of seam line.
-        vigra::Rect2D mBB;
-        maskBounds(mask, uBB, mBB);
+        const vigra::Rect2D mBB = maskBounds(mask, uBB);
 
         if (SaveMasks) {
             const std::string maskFilename =
