@@ -194,7 +194,7 @@ quadruple_image(vigra::triple<SrcImageIterator, SrcImageIterator, SrcAccessor> s
 template <class SrcImageIterator, class SrcAccessor,
           class DestImageIterator, class DestAccessor>
 void
-quater_image(SrcImageIterator src_upperleft,
+quarter_image(SrcImageIterator src_upperleft,
              SrcImageIterator src_lowerright, SrcAccessor sa,
              DestImageIterator dest_upperleft, DestAccessor da,
              boundary_t boundary)
@@ -276,11 +276,11 @@ quater_image(SrcImageIterator src_upperleft,
 template <class SrcImageIterator, class SrcAccessor,
           class DestImageIterator, class DestAccessor>
 inline void
-quater_image(vigra::triple<SrcImageIterator, SrcImageIterator, SrcAccessor> src,
+quarter_image(vigra::triple<SrcImageIterator, SrcImageIterator, SrcAccessor> src,
              vigra::pair<DestImageIterator, DestAccessor> dest,
              boundary_t boundary)
 {
-    quater_image(src.first, src.second, src.third,
+    quarter_image(src.first, src.second, src.third,
                  dest.first, dest.second,
                  boundary);
 }
@@ -333,7 +333,7 @@ periodicDistanceTransform(SrcImageIterator src_upperleft, SrcImageIterator src_l
 
     quadruple_image(src_upperleft, src_lowerright, sa, periodic.upperLeft(), periodic.accessor(), boundary);
     vigra::ocl::distanceTransform(srcImageRange(periodic), destImage(distance), background, norm);
-    quater_image(srcImageRange(distance), destIter(dest_upperleft, da), boundary);
+    quarter_image(srcImageRange(distance), destIter(dest_upperleft, da), boundary);
 }
 
 
