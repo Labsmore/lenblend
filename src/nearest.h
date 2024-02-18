@@ -25,12 +25,8 @@
 #endif
 
 #include <iostream>
-#ifdef _WIN32
 #include <cmath>
-#else
-#include <math.h>
-#endif
-#include <stdlib.h>
+#include <cstdlib>
 #include <utility>
 
 #include <vigra/functorexpression.hxx>

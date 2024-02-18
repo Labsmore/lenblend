@@ -27,14 +27,9 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <vector>
-
-#ifdef _WIN32
-#include <cmath>
-#else
-#include <math.h>
-#endif
 
 #include <vigra/diff2d.hxx>
 #include <vigra/iteratoradapter.hxx>
