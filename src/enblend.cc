@@ -641,7 +641,7 @@ void warn_of_ineffective_options(const OptionSetType& optionSet)
             std::endl;
     }
 
-    if (!CoarseMask && MainAlgorithm == GraphCut && contains(optionSet, FineMaskOption)) {
+    if (!CoarseMask && MainAlgorithm == GraphCut && contains(optionSet, FineMaskOption) && OptimizeMask) {
         std::cerr << command <<
             ": warning: option \"--fine-mask\" combined with option \"--primary-seam-generator=graphcut\"\n" <<
             command <<
