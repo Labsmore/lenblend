@@ -468,7 +468,13 @@ public:
     FileNameList do_glob(const std::string& a_filespec,
                          const FilePositionTrace& trace)
     {
-       int flags = GLOB_ERR | GLOB_BRACE;
+       int flags = GLOB_ERR;
+#ifdef GLOB_BRACE
+       // not all libc implementations have GLOB_BRACE
+       // e.g. musl libc is not implenting GLOB_BRACE
+       // so check for it before using it
+       flags |= GLOB_BRACE;
+#endif
 #ifndef __sun__
        flags |= GLOB_TILDE;
 #endif
