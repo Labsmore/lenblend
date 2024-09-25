@@ -107,7 +107,11 @@ namespace metadata
     static const std::array<const char*, 3> static_blacklist_keys
     {
         R"(Exif\.Image\.[XY]Resolution)",
+#if defined EXIV2_VERSION && EXIV2_TEST_VERSION(0,27,6)
+        R"(Exif\.Image\.[XY]Position)", // [XY]Position
+#else
         R"(Exif\.Image\.0x011[ef])",   // [XY]Position
+#endif
         R"(Exif\.Image\.0x821[45])"    // Image Full Width and Height
     };
 
@@ -197,6 +201,8 @@ namespace metadata
 
         if (output_meta.get() && output_meta->good())
         {
+            // read all existing metadata, especially position tags
+            output_meta->readMetadata();
             assert(some_named_meta_begin != some_named_meta_end);
 
             named_meta_array::const_iterator
@@ -206,13 +212,17 @@ namespace metadata
                                                        some_named_meta_begin :
                                                        desired_meta);
 
-            copy(output_meta.get(), safe_meta->meta());
-            augment(output_meta.get());
+            // filter out black listed tags
             {
                 regexp_list blacklist;
                 compile_blacklist(std::back_inserter(blacklist));
-                enforce_blacklist(output_meta.get(), blacklist.begin(), blacklist.end());
+                enforce_blacklist(safe_meta->meta(), blacklist.begin(), blacklist.end());
             }
+            // now copy all tags from input into output
+            copy(output_meta.get(), safe_meta->meta());
+            // add ProcessingSoftware tag
+            augment(output_meta.get());
+            //finally write metadata do file
             output_meta->writeMetadata();
 
             if (desired_meta == some_named_meta_end)
