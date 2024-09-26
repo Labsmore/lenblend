@@ -65,6 +65,8 @@ using namespace vigra::functor;
 
 //#define DEBUG_GRAPHCUT
 
+#define OLD_VERSION
+
 
 namespace enblend
 {
@@ -101,6 +103,44 @@ namespace enblend
         }
     };
 
+#ifndef OLD_VERSION
+    struct SeamSegment {
+        SeamSegment(std::pair<vigra::Point2D, vigra::Point2D>&& endPoints) : endPoints_(std::move(endPoints)), isOverlap_(true) {}
+        SeamSegment(std::vector<vigra::Point2D>&& dualPath) : dualPath_(std::move(dualPath)), isOverlap_(false) {}
+
+        std::pair<vigra::Point2D, vigra::Point2D> endPoints_; // in the image
+        std::vector<vigra::Point2D> dualPath_; // in the dual
+        bool isOverlap_; // if true, we expect endpoints, otherwise we expect a seamline
+    };
+
+    // convert an 8-connected path to a 4-connected path and deduplicate
+    // consecutive points.  This works independently of wether the path is
+    // strided or not -- the result will replicate the input.
+    std::vector<vigra::Point2D> to_unique4connected(const std::vector<vigra::Point2D>& path8) {
+        if (path8.size() < 2) return path8;
+        std::vector<vigra::Point2D> path4;
+        path4.reserve(2 * path8.size()); // large, but we never need to realloc
+        vigra::Point2D prev = path8.front();
+        path4.push_back(prev);
+        for (size_t i = 1; i < path8.size(); i++) {
+            const vigra::Point2D curr = path8[i];
+            if (prev == curr) continue;
+            const vigra::Diff2D step = prev - curr;
+            if (step.x != 0 && step.y != 0) {
+                path4.push_back({ prev.x, curr.y });
+            }
+            path4.push_back(curr);
+            prev = curr;
+        }
+        return path4;
+    }
+
+
+    vigra::Point2D toDual(const vigra::Point2D& p) {
+        const int stride = 2;
+        return vigra::Point2D(p * stride - vigra::Diff2D(1, 1));
+    }
+#endif
 
     // Starting at the upper left corner of the mask, we walk around the
     // perimeter in a CW manner.  We tabulate the transitions from white to
@@ -149,6 +189,7 @@ namespace enblend
     }
 
 
+#ifdef OLD_VERSION
     template <typename IteratorType, typename MaskPixelType>
     std::vector<vigra::Point2D> getInterPointList(const std::vector<std::pair<IteratorType, IteratorType>>& seamEntryPoints, 
                                                   IMAGETYPE<MaskPixelType>& nft, 
@@ -237,11 +278,116 @@ namespace enblend
         return interPointList;
     }
 
+#else
+    template <typename IteratorType, typename MaskPixelType>
+    std::vector<std::vector<SeamSegment>> getSeamLines(const std::vector<std::pair<IteratorType, IteratorType>>& seamEntryPoints, 
+                                                       IMAGETYPE<MaskPixelType>& nft, 
+                                                       const IMAGETYPE<MaskPixelType>& overlap, 
+                                                       const vigra::Rect2D& iBB) {
+        typedef vigra::CrackContourCirculator<IteratorType> Circulator;
+        typedef vigra::NumericTraits<MaskPixelType> MaskPixelTraits;
+        std::vector<vigra::Point2D> dualPath;
+        std::vector<std::vector<SeamSegment>> seamLines;
+        for (const auto& entryPoint : seamEntryPoints) {
+            auto circ = getCirculator<Circulator, IteratorType>(entryPoint);
+    
+            IteratorType previous;
+            vigra::Point2D segmentStart;
+            bool offTheBorder = false;
+            bool inOverlap = false;
+    
+            std::vector<SeamSegment> seamLine;
+    
+            while (true) {
+                circ++;
+                const vigra::Point2D intermediatePoint = vigra::Point2D(circ.outerPixel() - nft.upperLeft());
+                const vigra::Point2D dualGraphPoint = toDual(intermediatePoint);
+                dualPath.push_back(dualGraphPoint);
+                if (!offTheBorder && !(nft.accessor()(circ.outerPixel()) == MaskPixelTraits::max() / 2)) {
+                    offTheBorder = true;
+                    segmentStart = dualGraphPoint;
+                    dualPath.clear();
+                    dualPath.push_back(dualGraphPoint);
+    
+#ifdef DEBUG_GRAPHCUT
+                    std::cout << "Start point: " << dualGraphPoint << std::endl;
+#endif
+                }
+    
+                if (offTheBorder) {
+                    if (!inOverlap && overlap[intermediatePoint] == MaskPixelTraits::max()) {
+                        inOverlap = true;
+    
+                        segmentStart = dualGraphPoint;
+    
+                        if (dualPath.size() > 1) { // more than this point
+                            seamLine.push_back(SeamSegment(to_unique4connected(dualPath)));
+                        }
+                        dualPath.clear();
+                        dualPath.push_back(dualGraphPoint);
+    
+#ifdef DEBUG_GRAPHCUT
+                        std::cout << "Entering overlap: " << dualGraphPoint << std::endl;
+#endif
+                    }
+    
+                    if (inOverlap &&
+                        overlap[intermediatePoint] == MaskPixelTraits::zero() &&
+                        nft.accessor()(circ.outerPixel()) != MaskPixelTraits::max() / 2) {
+                        inOverlap = false;
+    
+                        if (segmentStart != dualGraphPoint) {
+                            seamLine.push_back(SeamSegment(std::pair(segmentStart, dualGraphPoint)));
+                        }
+                        segmentStart = dualGraphPoint;
+    
+                        dualPath.clear();
+                        dualPath.push_back(dualGraphPoint);
+#ifdef DEBUG_GRAPHCUT
+                        std::cout << "Leaving overlap: " << dualGraphPoint << std::endl;
+#endif
+                    }
+    
+                    if (nft.accessor()(circ.outerPixel()) == MaskPixelTraits::max() / 2) {
+                        const vigra::Point2D prevDualGraphPoint = toDual(vigra::Point2D(previous - nft.upperLeft()));
+
+                        if (inOverlap) {
+                            if (segmentStart != prevDualGraphPoint) {
+                                seamLine.push_back(SeamSegment(std::pair(segmentStart, prevDualGraphPoint)));
+                            }
+                        }
+                        else {
+                            if (dualPath.size() > 1) { // we have already appended one point 
+                                dualPath.pop_back(); // remove the current out of bounds point
+                                seamLine.push_back(SeamSegment(to_unique4connected(dualPath)));
+                            }
+                        }
+    
+#ifdef DEBUG_GRAPHCUT
+                        std::cout << "Endpoint reached: " << prevDualGraphPoint << std::endl;
+#endif
+                        break;
+                    }
+                }
+                previous = circ.outerPixel();
+            }
+            if (!seamLine.empty()) {
+                seamLines.push_back(std::move(seamLine));
+            }
+        }
+        return seamLines;
+    }
+#endif
+
 
     template<class MaskImageIterator, class MaskAccessor,
              class MaskPixelType, class DestImageIterator, class DestAccessor>
-    std::vector<vigra::Point2D>
-    findIntermediatePoints(MaskImageIterator mask1_upperleft, MaskImageIterator mask1_lowerright,
+#ifdef OLD_VERSION
+    std::vector<vigra::Point2D> findIntermediatePoints(
+#else
+    std::vector<std::vector<SeamSegment>> findSegments(
+#endif
+                           MaskImageIterator mask1_upperleft, MaskImageIterator mask1_lowerright,
                            MaskAccessor ma1, MaskImageIterator mask2_upperleft, MaskAccessor ma2,
                            DestImageIterator dest_upperleft, DestAccessor da,
                            nearest_neighbor_metric_t& norm, boundary_t& boundary,
@@ -283,7 +429,11 @@ namespace enblend
 
         const auto seamEntryPoints = findSeamEntryPoints<IteratorType>(nft);
 
+#ifdef OLD_VERSION
         return getInterPointList(seamEntryPoints, nft, overlap, iBB) ;
+#else
+        return getSeamLines(seamEntryPoints, nft, overlap, iBB);
+#endif
     }
 
     template<class MaskPixelType>
@@ -1247,6 +1397,7 @@ namespace enblend
     }
 
 
+#ifdef OLD_VERSION
     // run graph-cut on all requested point pairs and concatinate the result
     template <class GraphPixelType, class GradientPixelType, class MaskPixelType, class BasePixelType>
     void graphCutSegments(const std::vector<vigra::Point2D>& intermediatePointList,
@@ -1291,6 +1442,66 @@ namespace enblend
             intermediatePoint = *i;
         }
     }
+
+#else
+    template <class ImageType, class GradientImageType, class MaskPixelType>
+    void graphCutSegments(const std::vector<std::vector<SeamSegment>>& seamLines,
+                          const ImageType& graphImg,
+                          ImageType& intermediateGraphImg,
+                          const GradientImageType& gradientX,
+                          const GradientImageType& gradientY,
+                          const vigra::Diff2D graphsize,
+                          std::vector<std::vector<vigra::Point2D>>& totalDualPaths) {
+        // a set of points to keep visited points for subsequent graph-cut runs
+        std::unordered_set<vigra::Point2D, pointHash> visited;
+        for (const auto& seamSegments : seamLines) {
+            std::vector<vigra::Point2D> totalDualPath;
+            for (const auto& seamSegment : seamSegments) {
+
+                if (seamSegment.isOverlap_) {
+                    const auto [segmentFront, segmentBack] = seamSegment.endPoints_;
+#ifdef DEBUG_GRAPHCUT
+                    std::cout << "Running graph-cut: " << segmentFront << ":" << segmentBack << std::endl;
+#endif
+
+                    CheckpointPixels srcDestPoints;
+                    srcDestPoints.top.insert(segmentFront);
+                    srcDestPoints.bottom.insert(segmentBack);
+
+                    const auto dualPath = A_star<ImageType, GradientImageType, MaskPixelType>
+                            (vigra::Point2D(-10, -10), vigra::Point2D(-20, -20), &intermediateGraphImg, gradientX,
+                             gradientY, graphsize - vigra::Diff2D(1, 1), &srcDestPoints, visited);
+
+#ifdef DEBUG_GRAPHCUT
+                    exportImage(srcImageRange(intermediateGraphImg), vigra::ImageExportInfo(("./debug/diff3.tif").c_str()).setPixelType("UINT8"));
+#endif
+
+                    // reset working image
+                    vigra::copyImage(srcImageRange(graphImg), destImage(intermediateGraphImg));
+
+                    if (dualPath.empty()) {
+                        continue;
+                    }
+                    visited.insert(dualPath.begin(), dualPath.end());
+
+                    // A_star emits the dual path in reverse order, and we don't want to duplicate the segment joints.
+                    const auto copy_begin = totalDualPath.empty() ? dualPath.crbegin() : dualPath.crbegin() + 1;
+                    totalDualPath.insert(totalDualPath.end(), copy_begin, dualPath.crend());
+                }
+                else {
+#ifdef DEBUG_GRAPHCUT
+                    std::cout << "Copying nft path of length " << seamSegment.dualPath_.size() << std::endl;
+#endif
+                    const auto copy_begin = totalDualPath.empty() ? seamSegment.dualPath_.cbegin() : seamSegment.dualPath_.cbegin() + 1;
+                    totalDualPath.insert(totalDualPath.end(), copy_begin, seamSegment.dualPath_.cend());
+                }
+            }
+            if (!totalDualPath.empty()) {
+                totalDualPaths.push_back(std::move(totalDualPath));
+            }
+        }
+    }
+#endif
 
 
     /* Graph-cut
@@ -1397,14 +1608,21 @@ namespace enblend
                                        ifThenElse(!(Arg1() & Arg2()), Param(BasePixelTraits::max()), Arg3()));
 
         // look for possible start and end points
-        std::vector<vigra::Point2D> intermediatePointList =
-            findIntermediatePoints<MaskImageIterator, MaskAccessor, BasePixelType>
+#ifdef OLD_VERSION
+        const auto intermediatePointList = findIntermediatePoints<MaskImageIterator, MaskAccessor, BasePixelType>
+#else
+        const auto segments = findSegments<MaskImageIterator, MaskAccessor, BasePixelType>
+#endif
             (mask1_upperleft, mask1_lowerright, ma1,
              mask2_upperleft, ma2, dest_upperleft, da,
              norm, boundary, iBB);
 
         // in case something goes wrong with start/end point finding, returns regular nft image
+#ifdef OLD_VERSION
         if (intermediatePointList.empty()) {
+#else
+        if (segments.empty()) {
+#endif
             return;
         }
 
@@ -1428,9 +1646,15 @@ namespace enblend
         exportImage(srcImageRange(graphImg), vigra::ImageExportInfo("./debug/graph.tif").setPixelType("UINT8"));
 #endif
 
+#ifdef OLD_VERSION
         std::vector<std::vector<vigra::Point2D>> totalDualPaths(1);
         graphCutSegments<GraphPixelType, GradientPixelType, MaskPixelType, BasePixelType>
             (intermediatePointList, graphImg, intermediateGraphImg, gradientX, gradientY, graphsize, totalDualPaths[0]);
+#else
+        std::vector<std::vector<vigra::Point2D>> totalDualPaths;
+        graphCutSegments<IMAGETYPE<GraphPixelType>, IMAGETYPE<GradientPixelType>, BasePixelType>
+            (segments, graphImg, intermediateGraphImg, gradientX, gradientY, graphsize, totalDualPaths);
+#endif
 
         processCutResults<DestImageIterator, DestAccessor, MaskImageIterator, MaskAccessor, MaskPixelType>
             (mask1_upperleft, mask1_lowerright, ma1, mask2_upperleft, ma2,
