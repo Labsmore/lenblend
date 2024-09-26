@@ -104,7 +104,7 @@ namespace enblend
 
     template<class MaskImageIterator, class MaskAccessor,
              class MaskPixelType, class DestImageIterator, class DestAccessor>
-    std::vector<vigra::Point2D>*
+    std::vector<vigra::Point2D>
     findIntermediatePoints(MaskImageIterator mask1_upperleft, MaskImageIterator mask1_lowerright,
                            MaskAccessor ma1, MaskImageIterator mask2_upperleft, MaskAccessor ma2,
                            DestImageIterator dest_upperleft, DestAccessor da,
@@ -123,7 +123,7 @@ namespace enblend
         bool offTheBorder = false;
         bool inOverlap = false;
         bool ready = false;
-        std::vector<vigra::Point2D>* interPointList = new std::vector<vigra::Point2D>();
+        std::vector<vigra::Point2D> interPointList;
         std::vector<EntryPointContainer> entryPointList;
         EntryPointContainer* max = nullptr;
         std::pair<IteratorType, IteratorType> entryPoint;
@@ -228,7 +228,7 @@ namespace enblend
                     intermediatePoint.y >= 0 &&
                     intermediatePoint.x < iBB.lowerRight().x &&
                     intermediatePoint.y < iBB.lowerRight().y) {
-                    interPointList->push_back(dualGraphPoint);
+                    interPointList.push_back(dualGraphPoint);
                 }
 
 #ifdef DEBUG_GRAPHCUT
@@ -240,11 +240,11 @@ namespace enblend
                 if (!inOverlap && overlap[intermediatePoint] == MaskPixelTraits::max()) {
                     inOverlap = true;
                     const vigra::Point2D dualGraphPoint = vigra::Point2D(intermediatePoint * 2 - vigra::Diff2D(1, 1));
-                    if (!interPointList->empty() &&
-                        *(interPointList->begin()) != dualGraphPoint &&
+                    if (!interPointList.empty() &&
+                        *(interPointList.begin()) != dualGraphPoint &&
                         intermediatePoint.x >= 0 &&
                         intermediatePoint.y >= 0) {
-                        interPointList->push_back(dualGraphPoint);
+                        interPointList.push_back(dualGraphPoint);
                     }
 
 #ifdef DEBUG_GRAPHCUT
@@ -258,7 +258,7 @@ namespace enblend
                     inOverlap = false;
                     const vigra::Point2D dualGraphPoint = vigra::Point2D(intermediatePoint * 2 - vigra::Diff2D(1, 1));
                     if (intermediatePoint.x >= 0 && intermediatePoint.y >= 0) {
-                        interPointList->push_back(dualGraphPoint);
+                        interPointList.push_back(dualGraphPoint);
                     }
 
 #ifdef DEBUG_GRAPHCUT
@@ -268,11 +268,11 @@ namespace enblend
 
                 if (nft.accessor()(circ.outerPixel()) == MaskPixelTraits::max() / 2) {
                     const vigra::Point2D dualGraphPoint = vigra::Point2D((previous - nft.upperLeft()) * 2 - vigra::Diff2D(1, 1));
-                    if (!interPointList->empty() &&
-                        *(interPointList->rbegin()) != dualGraphPoint &&
+                    if (!interPointList.empty() &&
+                        *(interPointList.rbegin()) != dualGraphPoint &&
                         intermediatePoint.x >= 0 &&
                         intermediatePoint.y >= 0) {
-                        interPointList->push_back(dualGraphPoint);
+                        interPointList.push_back(dualGraphPoint);
                     }
 
 #ifdef DEBUG_GRAPHCUT
@@ -383,7 +383,7 @@ namespace enblend
 
 
     void getNeighbourList(vigra::Point2D src, vigra::Point2D* list,
-                          vigra::Diff2D bounds, CheckpointPixels* srcDestPoints)
+                          vigra::Diff2D bounds, const CheckpointPixels& srcDestPoints)
     {
         // return neighbour points from top to left in clockwise order
         bool check = false;
@@ -415,7 +415,7 @@ namespace enblend
             list[3] = src(-2, 0);
         }
 
-        if (srcDestPoints->bottom.find(src) != srcDestPoints->bottom.end()) {
+        if (srcDestPoints.bottom.find(src) != srcDestPoints.bottom.end()) {
             list[0] = vigra::Point2D(-20, -20);
             list[1] = vigra::Point2D(-20, -20);
             list[2] = vigra::Point2D(-20, -20);
@@ -423,10 +423,10 @@ namespace enblend
         }
 
         if (check) {
-            if (srcDestPoints->bottom.find(src) != srcDestPoints->bottom.end() ||
-                srcDestPoints->bottom.find(src(1, 0)) != srcDestPoints->bottom.end() ||
-                srcDestPoints->bottom.find(src(1, 1)) != srcDestPoints->bottom.end() ||
-                srcDestPoints->bottom.find(src(0, 1)) != srcDestPoints->bottom.end()) {
+            if (srcDestPoints.bottom.find(src) != srcDestPoints.bottom.end() ||
+                srcDestPoints.bottom.find(src(1, 0)) != srcDestPoints.bottom.end() ||
+                srcDestPoints.bottom.find(src(1, 1)) != srcDestPoints.bottom.end() ||
+                srcDestPoints.bottom.find(src(0, 1)) != srcDestPoints.bottom.end()) {
                 if (list[1] == vigra::Point2D(-1, -1)) {
                     list[1] = vigra::Point2D(-20, -20);
                 } else if (list[2] == vigra::Point2D(-1, -1)) {
@@ -450,24 +450,25 @@ namespace enblend
 
 
     template <class ImageType>
-    std::vector<vigra::Point2D>* tracePath(vigra::Point2D pt, ImageType* img, CheckpointPixels* srcDestPoints)
+    std::vector<vigra::Point2D> tracePath(const vigra::Point2D pt, const ImageType& img,
+                                          const CheckpointPixels& srcDestPoints)
     {
-        std::vector<vigra::Point2D>* vec = new std::vector<vigra::Point2D>;
+        std::vector<vigra::Point2D> vec;
         vigra::Point2D current = pt;
-        vec->push_back(pt);
+        vec.push_back(pt);
         do {
-            switch ((*img)[current(1, 1)] & BIT_MASK_DIR) {
+            switch (img[current(1, 1)] & BIT_MASK_DIR) {
             case 0:
-                vec->push_back(current(0, -2));
+                vec.push_back(current(0, -2));
                 break;
             case 1:
-                vec->push_back(current(2, 0));
+                vec.push_back(current(2, 0));
                 break;
             case 2:
-                vec->push_back(current(0, 2));
+                vec.push_back(current(0, 2));
                 break;
             case 3:
-                vec->push_back(current(-2, 0));
+                vec.push_back(current(-2, 0));
                 break;
             default:
 #ifdef DEBUG_GRAPHCUT
@@ -475,8 +476,8 @@ namespace enblend
 #endif
                 break;
             }
-            current = vec->back();
-        } while (srcDestPoints->top.find(current) == srcDestPoints->top.end());
+            current = vec.back();
+        } while (srcDestPoints.top.find(current) == srcDestPoints.top.end());
 
         return vec;
     }
@@ -517,15 +518,16 @@ namespace enblend
 
 
     template <class ImageType, class GradientImageType, class MaskPixelType>
-    std::vector<vigra::Point2D>*
-    A_star(vigra::Point2D srcpt, vigra::Point2D destpt, ImageType* img,
-           GradientImageType* gradientX, GradientImageType* gradientY,
-           vigra::Diff2D bounds, CheckpointPixels* srcDestPoints, std::unordered_set<vigra::Point2D, pointHash>* visited)
+    std::vector<vigra::Point2D>
+    A_star(const vigra::Point2D srcpt, const vigra::Point2D destpt, ImageType* img,
+           const GradientImageType& gradientX, const GradientImageType& gradientY,
+           vigra::Diff2D bounds, CheckpointPixels* srcDestPoints,
+           const std::unordered_set<vigra::Point2D, pointHash>& visited)
     {
         MaskPixelType zeroVal = vigra::NumericTraits<MaskPixelType>::zero();
         long score = 0;
         long totalScore = 0;
-        auto costcomparer = [&img, &totalScore](const vigra::Point2D& a, const vigra::Point2D& b)->bool {
+        const auto costcomparer = [&img, &totalScore](const vigra::Point2D& a, const vigra::Point2D& b)->bool {
             if (a == vigra::Point2D(-20, -20)) {
                 return totalScore > (*img)[b];
             } else if (b == vigra::Point2D(-20, -20)) {
@@ -534,7 +536,7 @@ namespace enblend
             return (*img)[a] > (*img)[b];
         };
         typedef std::priority_queue<vigra::Point2D, std::vector<vigra::Point2D>, decltype(costcomparer)> Queue;
-        Queue * openset = new Queue(costcomparer);
+        Queue openset(costcomparer);
         long iterCount = 0;
         int gradientA;
         int gradientB;
@@ -547,24 +549,23 @@ namespace enblend
         vigra::Point2D destNeighbour;
         std::unordered_set<vigra::Point2D, pointHash>::iterator auxListBegin;
         std::unordered_set<vigra::Point2D, pointHash>::iterator auxListEnd;
-        openset->push(srcpt);
+        openset.push(srcpt);
 
-        while (!openset->empty()) {
-            current = openset->top();
-            openset->pop();
+        while (!openset.empty()) {
+            current = openset.top();
+            openset.pop();
             iterCount++;
             if (current == destpt) {
 #ifdef DEBUG_GRAPHCUT
                 std::cout << "Graphcut completed after visiting " << iterCount << " nodes" << std::endl;
 #endif
-                delete openset;
-                return tracePath<ImageType>(destNeighbour, img, srcDestPoints);
+                return tracePath<ImageType>(destNeighbour, *img, *srcDestPoints);
             }
 
             if (current == vigra::Point2D(-10, -10)) {
                 getNeighbourList(srcDestPoints, &auxListBegin, &auxListEnd);
             } else {
-                getNeighbourList(current, list, bounds, srcDestPoints);
+                getNeighbourList(current, list, bounds, *srcDestPoints);
             }
 
             if (current != vigra::Point2D(-10, -10)) {
@@ -575,7 +576,7 @@ namespace enblend
                     neighbour = list[i];
 
                     //visited during an earlier sub-cut, ignore
-                    if(visited->find(neighbour) != visited->end()) {
+                    if(visited.find(neighbour) != visited.end()) {
                         continue;
                     }
 
@@ -587,11 +588,11 @@ namespace enblend
                             score = (*img)[current] + getEdgeWeight(i, current, img, true, bounds);
                         } else {
                             if (i % 2 == 0) {
-                                gradientA = std::abs((*gradientY)[(current) / 2]);
-                                gradientB = std::abs((*gradientY)[(neighbour) / 2]);
+                                gradientA = std::abs(gradientY[current / 2]);
+                                gradientB = std::abs(gradientY[neighbour / 2]);
                             } else {
-                                gradientA = std::abs((*gradientX)[(current) / 2]);
-                                gradientB = std::abs((*gradientX)[(neighbour) / 2]);
+                                gradientA = std::abs(gradientX[current / 2]);
+                                gradientB = std::abs(gradientX[neighbour / 2]);
                             }
 
                             if (gradientA + gradientB > 0) {
@@ -629,7 +630,7 @@ namespace enblend
                             }
 
                             if (pushToList) {
-                                openset->push(neighbour);
+                                openset.push(neighbour);
                             }
                         }
                     }
@@ -654,7 +655,7 @@ namespace enblend
                             (*img)[neighbour(1, 1)] &= BIT_MASK_OPEN;
                             (*img)[neighbour] = score;
                             if (pushToList) {
-                                openset->push(neighbour);
+                                openset.push(neighbour);
                             }
                         }
                     }
@@ -664,19 +665,18 @@ namespace enblend
 #ifdef DEBUG_GRAPHCUT
         std::cout << "Graphcut failed after visiting " << iterCount << " nodes" << std::endl;
 #endif
-        delete openset;
-        return new std::vector<vigra::Point2D>();
+        return {};
     }
 
 
     vigra::Point2D convertFromDual(const vigra::Point2D& dualPixel)
     {
         const int stride = 2;
-        return (vigra::Point2D((dualPixel->x - 1) / stride, (dualPixel->y - 1) / stride));
+        return vigra::Point2D((dualPixel.x - 1) / stride, (dualPixel.y - 1) / stride);
     }
 
 
-    void dividePath(std::vector<vigra::Point2D>* cut,
+    void dividePath(const std::vector<vigra::Point2D>& cut,
                     std::unordered_set<vigra::Point2D, pointHash>* left,
                     std::unordered_set<vigra::Point2D, pointHash>* right,
                     const vigra::Rect2D& iBB)
@@ -687,20 +687,20 @@ namespace enblend
         vigra::Point2D endIterPoint;
         unsigned short closest = 0;
         vigra::Diff2D dim(iBB.lowerRight() - iBB.upperLeft());
-        std::vector<vigra::Point2D>::iterator previousDual;
-        std::vector<vigra::Point2D>::iterator nextDual;
+        std::vector<vigra::Point2D>::const_iterator previousDual;
+        std::vector<vigra::Point2D>::const_iterator nextDual;
 
-        for (std::vector<vigra::Point2D>::iterator currentDual = cut->begin(), nextDual = cut->begin();
-             currentDual != cut->end();
+        for (std::vector<vigra::Point2D>::const_iterator currentDual = cut.cbegin(), nextDual = cut.cbegin();
+             currentDual != cut.cend();
              ++currentDual) {
 
             current = convertFromDual(*currentDual);
 
-            if (nextDual != cut->end()) {
+            if (nextDual != cut.cend()) {
                 next = convertFromDual(*nextDual);
             }
 
-            if (currentDual == cut->begin()) {
+            if (currentDual == cut.cbegin()) {
                 ++nextDual;
                 next = convertFromDual(*nextDual);
                 // find closest edge
@@ -928,7 +928,7 @@ namespace enblend
 
                 previousDir = previousDir << 2;
 
-                if (nextDual == cut->end()) {
+                if (nextDual == cut.cend()) {
                     int dist;
                     const vigra::Diff2D toLowerRight = dim - current;
                     closest = 0;
@@ -1047,7 +1047,7 @@ namespace enblend
                     break;
                 }
 
-                if (*currentDual == cut->back()) {
+                if (*currentDual == cut.back()) {
                     switch (closest) {
                     case 2:
                         endIterPoint = current;
@@ -1147,7 +1147,7 @@ namespace enblend
                 }
             }
 
-            if (nextDual != cut->end()) {
+            if (nextDual != cut.cend()) {
                 ++nextDual;
             }
 
@@ -1163,7 +1163,7 @@ namespace enblend
     processCutResults(MaskImageIterator mask1_upperleft, MaskImageIterator mask1_lowerright, MaskAccessor ma1,
                       MaskImageIterator mask2_upperleft, MaskAccessor ma2,
                       DestImageIterator dest_upperleft, DestAccessor da,
-                      std::vector<vigra::Point2D>& totalDualPath, const vigra::Rect2D& iBB)
+                      const std::vector<vigra::Point2D>& totalDualPath, const vigra::Rect2D& iBB)
     {
         const vigra::Diff2D size = iBB.lowerRight() - iBB.upperLeft();
 
@@ -1177,7 +1177,7 @@ namespace enblend
         std::unordered_set<vigra::Point2D, pointHash> pixelsLeftOfCut;
         std::unordered_set<vigra::Point2D, pointHash> pixelsRightOfCut;
 
-        dividePath(&totalDualPath, &pixelsLeftOfCut, &pixelsRightOfCut, iBB);
+        dividePath(totalDualPath, &pixelsLeftOfCut, &pixelsRightOfCut, iBB);
 
 #ifdef DEBUG_GRAPHCUT
         vigra::omp::combineTwoImages(srcIterRange(vigra::Diff2D(), size),
@@ -1355,15 +1355,14 @@ namespace enblend
                                        ifThenElse(!(Arg1() & Arg2()), Param(BasePixelTraits::max()), Arg3()));
 
         // look for possible start and end points
-        std::vector<vigra::Point2D>* intermediatePointList =
+        std::vector<vigra::Point2D> intermediatePointList =
             findIntermediatePoints<MaskImageIterator, MaskAccessor, BasePixelType>
             (mask1_upperleft, mask1_lowerright, ma1,
              mask2_upperleft, ma2, dest_upperleft, da,
              norm, boundary, iBB);
 
         // in case something goes wrong with start/end point finding, returns regular nft image
-        if (intermediatePointList->empty()) {
-            delete intermediatePointList;
+        if (intermediatePointList.empty()) {
             return;
         }
 
@@ -1391,10 +1390,10 @@ namespace enblend
         std::unordered_set<vigra::Point2D, pointHash> visited;
 
         // find optimal cuts in dual graph
-        for (std::vector<vigra::Point2D>::iterator i = intermediatePointList->begin();
-             i != intermediatePointList->end();
+        for (std::vector<vigra::Point2D>::iterator i = intermediatePointList.begin();
+             i != intermediatePointList.end();
              ++i) {
-            if (i == intermediatePointList->begin()) {
+            if (i == intermediatePointList.begin()) {
                 intermediatePoint = *i;
                 continue;
             }
@@ -1407,18 +1406,17 @@ namespace enblend
             std::cout << "Running graph-cut: " << intermediatePoint << ":" << *i << std::endl;
 #endif
 
-            std::vector<vigra::Point2D>* dualPath = A_star<IMAGETYPE<GraphPixelType>, IMAGETYPE<GradientPixelType>, BasePixelType>
-                (vigra::Point2D(-10, -10), vigra::Point2D(-20, -20), &intermediateGraphImg, &gradientX,
-                 &gradientY, graphsize - vigra::Diff2D(1, 1), &srcDestPoints, &visited);
+            const std::vector<vigra::Point2D> dualPath = A_star<IMAGETYPE<GraphPixelType>, IMAGETYPE<GradientPixelType>, BasePixelType>
+                (vigra::Point2D(-10, -10), vigra::Point2D(-20, -20), &intermediateGraphImg, gradientX,
+                 gradientY, graphsize - vigra::Diff2D(1, 1), &srcDestPoints, visited);
 
-            visited.insert(dualPath->begin(), dualPath->end());
+            visited.insert(dualPath.cbegin(), dualPath.cend());
 
-            for (std::vector<vigra::Point2D>::reverse_iterator j = dualPath->rbegin(); j < dualPath->rend(); j++) {
-                if ((j == dualPath->rbegin() && totalDualPath.empty()) || j != dualPath->rbegin()) {
+            for (auto j = dualPath.crbegin(); j < dualPath.crend(); j++) {
+                if ((j == dualPath.crbegin() && totalDualPath.empty()) || j != dualPath.crbegin()) {
                     totalDualPath.push_back(*j);
                 }
             }
-            delete dualPath;
 
             vigra::copyImage(srcImageRange(graphImg), destImage(intermediateGraphImg));
             intermediatePoint = *i;
@@ -1427,8 +1425,6 @@ namespace enblend
         processCutResults<DestImageIterator, DestAccessor, MaskImageIterator, MaskAccessor, MaskPixelType>
             (mask1_upperleft, mask1_lowerright, ma1, mask2_upperleft, ma2,
              dest_upperleft, da, totalDualPath, iBB);
-
-        delete intermediatePointList;
     }
 } /* namespace enblend */
 
