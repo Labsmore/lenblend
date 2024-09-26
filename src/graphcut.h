@@ -676,6 +676,30 @@ namespace enblend
     }
 
 
+	// given the dimensions of a rectangle and the coords of a point, find the
+	// edge closest to the point. 0 -> North, 1 -> East, 2 -> South, 3 -> West
+    uint8_t closestEdge(const vigra::Diff2D dim, const vigra::Point2D point)
+    {
+        const vigra::Diff2D toLowerRight = dim - point;
+        uint8_t closest = 0;
+        int dist = point.y;
+        if (toLowerRight.x < dist) {
+            closest = 1;
+            dist = toLowerRight.x;
+        }
+
+        if (toLowerRight.y < dist) {
+            closest = 2;
+            dist = toLowerRight.y;
+        }
+
+        if (point.x < dist) {
+            closest = 3;
+        }
+        return closest;
+    }
+
+
     void dividePath(const std::vector<vigra::Point2D>& cut,
                     std::unordered_set<vigra::Point2D, pointHash>* left,
                     std::unordered_set<vigra::Point2D, pointHash>* right,
@@ -685,7 +709,7 @@ namespace enblend
         vigra::Point2D current;
         vigra::Point2D next;
         vigra::Point2D endIterPoint;
-        unsigned short closest = 0;
+        uint8_t closest = 0;
         vigra::Diff2D dim(iBB.lowerRight() - iBB.upperLeft());
         std::vector<vigra::Point2D>::const_iterator previousDual;
         std::vector<vigra::Point2D>::const_iterator nextDual;
@@ -703,24 +727,7 @@ namespace enblend
             if (currentDual == cut.cbegin()) {
                 ++nextDual;
                 next = convertFromDual(*nextDual);
-                // find closest edge
-                int dist;
-                const vigra::Diff2D toLowerRight = dim - current;
-                closest = 0;
-                dist = current.y;
-                if (toLowerRight.x < dist) {
-                    closest = 1;
-                    dist = toLowerRight.x;
-                }
-
-                if (toLowerRight.y < dist) {
-                    closest = 2;
-                    dist = toLowerRight.y;
-                }
-
-                if (current.x < dist) {
-                    closest = 3;
-                }
+                closest = closestEdge(dim, current);
 
                 switch (closest) {
                 case 0:
@@ -746,7 +753,7 @@ namespace enblend
                     break;
                 }
 
-                int previousDir;
+                uint8_t previousDir;
 
                 if (next.x == current.x) {
                     if (next.y < current.y) {
@@ -909,8 +916,8 @@ namespace enblend
 
                 }
             } else {
-                int previousDir;
-                int currentDir;
+                uint8_t previousDir;
+                uint8_t currentDir;
 
                 if (previous.x == current.x) {
                     if (previous.y > current.y) {
@@ -926,27 +933,10 @@ namespace enblend
                     }
                 }
 
-                previousDir = previousDir << 2;
+                previousDir <<= 2;
 
                 if (nextDual == cut.cend()) {
-                    int dist;
-                    const vigra::Diff2D toLowerRight = dim - current;
-                    closest = 0;
-                    dist = current.y;
-                    if (toLowerRight.x < dist) {
-                        closest = 1;
-                        dist = toLowerRight.x;
-                    }
-
-                    if (toLowerRight.y < dist) {
-                        closest = 2;
-                        dist = toLowerRight.y;
-                    }
-
-                    if (current.x < dist) {
-                        closest = 3;
-                    }
-
+                    closest = closestEdge(dim, current);
                     currentDir = closest;
                 } else if (next.x == current.x) {
                     if (next.y < current.y) {
