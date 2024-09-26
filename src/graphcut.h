@@ -65,8 +65,6 @@ using namespace vigra::functor;
 
 //#define DEBUG_GRAPHCUT
 
-#define OLD_VERSION
-
 
 namespace enblend
 {
