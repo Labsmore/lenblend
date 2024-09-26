@@ -25,8 +25,8 @@
 #include <config.h>
 #endif
 
-#include <iostream>
 #include <functional>
+#include <iostream>
 #include <numeric>
 
 #include <vigra/contourcirculator.hxx>
@@ -43,16 +43,16 @@
 #include "rect2d.hxx"
 #include "stride.hxx"
 
-#include "common.h"
 #include "anneal.h"
+#include "common.h"
+#include "graphcut.h"
+#include "maskcommon.h"
+#include "masktypedefs.h"
 #include "muopt.h"
 #include "nearest.h"
 #include "parameter.h"
 #include "path.h"
 #include "postoptimizer.h"
-#include "graphcut.h"
-#include "maskcommon.h"
-#include "masktypedefs.h"
 
 
 using vigra::functor::Arg1;
@@ -623,7 +623,7 @@ void
 vectorizeSeamLine(Contour& rawSegments,
                   const AlphaType* const whiteAlpha, const AlphaType* const blackAlpha,
                   const vigra::Rect2D& uBB,
-                  int nftStride, MaskType* nftOutputImage, int vectorizeDistance = 0)
+                  int nftStride, MaskType* nftOutputImage, int vectorizeDistance)
 {
     typedef typename MaskType::PixelType MaskPixelType;
     typedef typename MaskType::traverser MaskIteratorType;
@@ -1180,17 +1180,11 @@ createMask(const ImageType* const white,
 
     // Vectorize the seam lines found in nftOutputImage.
     Contour rawSegments;
-    if (MainAlgorithm == GraphCut) {
-        vectorizeSeamLine(rawSegments,
-                          whiteAlpha, blackAlpha,
-                          uBB,
-                          mainStride, mainOutputImage, 4);
-    } else {
-        vectorizeSeamLine(rawSegments,
-                          whiteAlpha, blackAlpha,
-                          uBB,
-                          mainStride, mainOutputImage);
-    }
+    const int vectoriseDistance = (MainAlgorithm == GraphCut) ? 4 : 0;
+    vectorizeSeamLine(rawSegments,
+                      whiteAlpha, blackAlpha,
+                      uBB,
+                      mainStride, mainOutputImage, vectoriseDistance);
     delete mainOutputImage;
 
     if (parameter::as_boolean("debug-seam-line", false)) {

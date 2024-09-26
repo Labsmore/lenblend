@@ -20,27 +20,26 @@
 #ifndef GRAPHCUT_H
 #define GRAPHCUT_H
 
-
-#include <iostream>
-
 #include <cmath>
 #include <cstdlib>
-#include <utility>
+#include <iostream>
+#include <memory>
 #include <queue>
 #include <unordered_set>
+#include <utility>
 
-#include <vigra/functorexpression.hxx>
-#include <vigra/inspectimage.hxx>
-#include <vigra/numerictraits.hxx>
-#include <vigra/copyimage.hxx>
-#include <vigra/imageiterator.hxx>
-#include <vigra/stdconvolution.hxx>
 #include <vigra/bordertreatment.hxx>
-#include <vigra/seededregiongrowing.hxx>
-#include <vigra/transformimage.hxx>
-#include <vigra/contourcirculator.hxx>
-#include <vigra/mathutil.hxx>
 #include <vigra/combineimages.hxx>
+#include <vigra/contourcirculator.hxx>
+#include <vigra/copyimage.hxx>
+#include <vigra/functorexpression.hxx>
+#include <vigra/imageiterator.hxx>
+#include <vigra/inspectimage.hxx>
+#include <vigra/mathutil.hxx>
+#include <vigra/numerictraits.hxx>
+#include <vigra/seededregiongrowing.hxx>
+#include <vigra/stdconvolution.hxx>
+#include <vigra/transformimage.hxx>
 
 #include "rect2d.hxx"
 #include "stride.hxx"
@@ -93,13 +92,7 @@ namespace enblend
     class CheckpointPixels
     {
     public:
-        CheckpointPixels() {}
         std::unordered_set<vigra::Point2D, pointHash> top, bottom;
-
-        ~CheckpointPixels()
-        {
-            this->clear();
-        }
 
         void clear()
         {
@@ -107,12 +100,6 @@ namespace enblend
             bottom.clear();
         }
     };
-
-
-    int distab(const vigra::Point2D& a, const vigra::Point2D& b)
-    {
-        return std::abs((a.x - b.x)) + std::abs((a.y - b.y));
-    }
 
 
     template<class MaskImageIterator, class MaskAccessor,
@@ -166,32 +153,32 @@ namespace enblend
                                                 Param(MaskPixelTraits::zero())));
 
 #ifdef DEBUG_GRAPHCUT
-        exportImage(srcImageRange(nftTempImg), ImageExportInfo("./debug/nft-orig.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(nft), ImageExportInfo("./debug/nfttotal.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(overlap), ImageExportInfo("./debug/overlap.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(nftTempImg), vigra::ImageExportInfo("./debug/nft-orig.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(nft), vigra::ImageExportInfo("./debug/nfttotal.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(overlap), vigra::ImageExportInfo("./debug/overlap.tif").setPixelType("UINT8"));
 #endif
 
-        Circulator* circ = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
-        Circulator* end = new Circulator(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        Circulator circ(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        Circulator end(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
 
-        previous = circ->outerPixel();
+        previous = circ.outerPixel();
 
         do {
-            (*circ)++;
-            if (nft.accessor()(previous) != nft.accessor()(circ->outerPixel())) {
+            circ++;
+            if (nft.accessor()(previous) != nft.accessor()(circ.outerPixel())) {
                 if (ready) {
                     entryPointList.push_back(EntryPointContainer(entryPoint.first, entryPoint.second, counter));
                     entryPoint.first = previous;
-                    entryPoint.second = circ->outerPixel();
+                    entryPoint.second = circ.outerPixel();
                 } else {
                     ready = true;
-                    entryPoint = std::pair<IteratorType, IteratorType>(previous, circ->outerPixel());
+                    entryPoint = std::pair<IteratorType, IteratorType>(previous, circ.outerPixel());
                 }
                 counter = 0;
             }
             ++counter;
-            previous = circ->outerPixel();
-        } while (*circ != *end);
+            previous = circ.outerPixel();
+        } while (circ != end);
 
         if (entryPointList.empty()) {
             return interPointList;
@@ -210,33 +197,31 @@ namespace enblend
         }
 
         if (max != nullptr) {
-            delete circ;
-            delete end;
-            vigra::Diff2D dir = max->second - max->first;
+            const vigra::Diff2D dir = max->second - max->first;
             if (dir.x != 0) {
                 if (max->second.x < max->first.x) {
                     max->second = max->first;
                 }
 
-                circ = new Circulator(max->second, vigra::FourNeighborCode::West);
-                end = new Circulator(max->second, vigra::FourNeighborCode::West);
+                circ = Circulator(max->second, vigra::FourNeighborCode::West);
+                end = Circulator(max->second, vigra::FourNeighborCode::West);
 
             } else if (dir.y != 0) {
                 if (max->second.y < max->first.y) {
                     max->second = max->first;
                 }
 
-                circ = new Circulator(max->second, vigra::FourNeighborCode::North);
-                end = new Circulator(max->second, vigra::FourNeighborCode::North);
+                circ = Circulator(max->second, vigra::FourNeighborCode::North);
+                end = Circulator(max->second, vigra::FourNeighborCode::North);
             }
         } else {
             return interPointList;
         }
 
-        while (circ != end) {
-            (*circ)++;
-            intermediatePoint = circ->outerPixel() - nft.upperLeft();
-            if (!offTheBorder && !(nft.accessor()(circ->outerPixel()) == MaskPixelTraits::max() / 2)) {
+        while (true) {
+            circ++;
+            intermediatePoint = circ.outerPixel() - nft.upperLeft();
+            if (!offTheBorder && !(nft.accessor()(circ.outerPixel()) == MaskPixelTraits::max() / 2)) {
                 offTheBorder = true;
                 const vigra::Point2D dualGraphPoint = vigra::Point2D(intermediatePoint * 2 - vigra::Diff2D(1, 1));
                 if (intermediatePoint.x >= 0 &&
@@ -269,7 +254,7 @@ namespace enblend
 
                 if (inOverlap &&
                     overlap[intermediatePoint] == MaskPixelTraits::zero() &&
-                    nft.accessor()(circ->outerPixel()) != MaskPixelTraits::max() / 2) {
+                    nft.accessor()(circ.outerPixel()) != MaskPixelTraits::max() / 2) {
                     inOverlap = false;
                     const vigra::Point2D dualGraphPoint = vigra::Point2D(intermediatePoint * 2 - vigra::Diff2D(1, 1));
                     if (intermediatePoint.x >= 0 && intermediatePoint.y >= 0) {
@@ -281,7 +266,7 @@ namespace enblend
 #endif
                 }
 
-                if (nft.accessor()(circ->outerPixel()) == MaskPixelTraits::max() / 2) {
+                if (nft.accessor()(circ.outerPixel()) == MaskPixelTraits::max() / 2) {
                     const vigra::Point2D dualGraphPoint = vigra::Point2D((previous - nft.upperLeft()) * 2 - vigra::Diff2D(1, 1));
                     if (!interPointList->empty() &&
                         *(interPointList->rbegin()) != dualGraphPoint &&
@@ -296,11 +281,9 @@ namespace enblend
                     break;
                 }
             }
-            previous = circ->outerPixel();
+            previous = circ.outerPixel();
         }
 
-        delete circ;
-        delete end;
         return interPointList;
     }
 
@@ -545,11 +528,9 @@ namespace enblend
         auto costcomparer = [&img, &totalScore](const vigra::Point2D& a, const vigra::Point2D& b)->bool {
             if (a == vigra::Point2D(-20, -20)) {
                 return totalScore > (*img)[b];
-            } else {
-                if (b == vigra::Point2D(-20, -20)) {
-                    return (*img)[a] > totalScore;
-                };
-            };
+            } else if (b == vigra::Point2D(-20, -20)) {
+                return (*img)[a] > totalScore;
+            }
             return (*img)[a] > (*img)[b];
         };
         typedef std::priority_queue<vigra::Point2D, std::vector<vigra::Point2D>, decltype(costcomparer)> Queue;
@@ -594,7 +575,6 @@ namespace enblend
                     neighbour = list[i];
 
                     //visited during an earlier sub-cut, ignore
-
                     if(visited->find(neighbour) != visited->end()) {
                         continue;
                     }
@@ -1185,8 +1165,7 @@ namespace enblend
                       DestImageIterator dest_upperleft, DestAccessor da,
                       std::vector<vigra::Point2D>& totalDualPath, const vigra::Rect2D& iBB)
     {
-        const vigra::Diff2D size(iBB.lowerRight().x - iBB.upperLeft().x,
-                                 iBB.lowerRight().y - iBB.upperLeft().y);
+        const vigra::Diff2D size = iBB.lowerRight() - iBB.upperLeft();
 
         IMAGETYPE<MaskPixelType> finalmask(size);
         IMAGETYPE<MaskPixelType> tempImg(size);
@@ -1201,15 +1180,15 @@ namespace enblend
         dividePath(&totalDualPath, &pixelsLeftOfCut, &pixelsRightOfCut, iBB);
 
 #ifdef DEBUG_GRAPHCUT
-        vigra::omp::combineTwoImages(srcIterRange(Diff2D(), size),
+        vigra::omp::combineTwoImages(srcIterRange(vigra::Diff2D(), size),
                                      vigra::srcIter(finalmask.upperLeft()),
                                      vigra::destIter(tempImg.upperLeft()),
                                      CutPixelsFunctor<MaskPixelType>(&pixelsLeftOfCut, &pixelsRightOfCut));
-        exportImage(srcImageRange(tempImg), ImageExportInfo("./debug/process_cut_1_seam_pixels.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(tempImg), vigra::ImageExportInfo("./debug/process_cut_1_seam_pixels.tif").setPixelType("UINT8"));
 #endif
 
         vigra::transformImage(srcIterRange(vigra::Diff2D(), size), vigra::destIter(tempImg.upperLeft()),
-                                OutputLabelingFunctor<MaskPixelType>(&pixelsLeftOfCut, &pixelsRightOfCut, iBB.upperLeft()));
+                              OutputLabelingFunctor<MaskPixelType>(&pixelsLeftOfCut, &pixelsRightOfCut, iBB.upperLeft()));
 
         // labels areas that belong to left/right images
         // adds a 1-pixel border to catch any area that is cut off by the seam
@@ -1224,8 +1203,8 @@ namespace enblend
             vigra::destIter(finalmask.upperLeft() + vigra::Diff2D(1, 1));
 
 #ifdef DEBUG_GRAPHCUT
-        exportImage(srcImageRange(tempImg), ImageExportInfo("./debug/process_cut_2_seam_labels.tif").setPixelType("UINT8"));
-        exportImage(finalmaskSrcRange, ImageExportInfo("./debug/process_cut_3_segments.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(tempImg), vigra::ImageExportInfo("./debug/process_cut_2_seam_labels.tif").setPixelType("UINT8"));
+        exportImage(finalmaskSrcRange, vigra::ImageExportInfo("./debug/process_cut_3_segments.tif").setPixelType("UINT8"));
 #endif
 
         long colorSum = 0;
@@ -1249,7 +1228,7 @@ namespace enblend
         }
 
 #ifdef DEBUG_GRAPHCUT
-        exportImage(finalmaskSrcRange, ImageExportInfo("./debug/process_cut_4_final_precopy.tif").setPixelType("UINT8"));
+        exportImage(finalmaskSrcRange, vigra::ImageExportInfo("./debug/process_cut_4_final_precopy.tif").setPixelType("UINT8"));
 #endif
 
         vigra::omp::combineTwoImages(vigra_ext::apply(iBB, vigra::srcIterRange(mask1_upperleft, mask1_lowerright, ma1)),
@@ -1262,7 +1241,7 @@ namespace enblend
                            vigra::destIter(dest_upperleft + iBB.upperLeft(), da));
 
 #ifdef DEBUG_GRAPHCUT
-        exportImage(srcIterRange(dest_upperleft + iBB.upperLeft(), dest_upperleft + iBB.upperLeft() + size), ImageExportInfo("./debug/process_cut_5_final_postcopy.tif").setPixelType("UINT8"));
+        exportImage(srcIterRange(dest_upperleft + iBB.upperLeft(), dest_upperleft + iBB.upperLeft() + size), vigra::ImageExportInfo("./debug/process_cut_5_final_postcopy.tif").setPixelType("UINT8"));
 #endif
 
     }
@@ -1298,11 +1277,9 @@ namespace enblend
         typedef vigra::NumericTraits<BasePromotePixelType> BasePromotePixelTraits;
         typedef typename BasePromotePixelTraits::Promote GraphPixelType;
 
-        const vigra::Diff2D size(src1_lowerright.x - src1_upperleft.x,
-                          src1_lowerright.y - src1_upperleft.y);
+        const vigra::Diff2D size = src1_lowerright - src1_upperleft;
 #ifdef DEBUG_GRAPHCUT
-        const vigra::Diff2D masksize(mask1_lowerright.x - mask1_upperleft.x,
-                              mask1_lowerright.y - mask1_upperleft.y);
+        const vigra::Diff2D masksize = mask1_lowerright - mask1_upperleft;
 #endif
 
         IMAGETYPE<BasePixelType> intermediateImg(size);
@@ -1316,8 +1293,7 @@ namespace enblend
         vigra::Point2D intermediatePoint;
         CheckpointPixels srcDestPoints;
 
-        const vigra::Diff2D graphsize(graphImg.lowerRight().x - graphImg.upperLeft().x,
-                               graphImg.lowerRight().y - graphImg.upperLeft().y);
+        const vigra::Diff2D graphsize = graphImg.lowerRight() - graphImg.upperLeft();
         const vigra::Rect2D gBB(vigra::Point2D(1, 1), vigra::Size2D(graphsize));
 
         vigra::Kernel2D<BasePromotePixelType> edgeWeightKernel;
@@ -1400,15 +1376,15 @@ namespace enblend
         vigra::copyImage(srcImageRange(graphImg), destImage(intermediateGraphImg));
 
 #ifdef DEBUG_GRAPHCUT
-        exportImage(srcImageRange(intermediateImg), ImageExportInfo("./debug/diff.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(intermediateGraphImg), ImageExportInfo("./debug/diff2.tif").setPixelType("UINT8"));
-        exportImage(mask1_upperleft, mask1_lowerright, ma1, ImageExportInfo("./debug/mask1.tif").setPixelType("UINT8"));
-        exportImage(mask2_upperleft, mask2_upperleft + masksize, ma2, ImageExportInfo("./debug/mask2.tif").setPixelType("UINT8"));
-        exportImage(src1_upperleft, src1_lowerright, sa1, ImageExportInfo("./debug/src1.tif").setPixelType("UINT8"));
-        exportImage(src2_upperleft, src2_upperleft + size, sa2, ImageExportInfo("./debug/src2.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(gradientX), ImageExportInfo("./debug/gradx.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(gradientY), ImageExportInfo("./debug/grady.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(graphImg), ImageExportInfo("./debug/graph.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(intermediateImg), vigra::ImageExportInfo("./debug/diff.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(intermediateGraphImg), vigra::ImageExportInfo("./debug/diff2.tif").setPixelType("UINT8"));
+        exportImage(mask1_upperleft, mask1_lowerright, ma1, vigra::ImageExportInfo("./debug/mask1.tif").setPixelType("UINT8"));
+        exportImage(mask2_upperleft, mask2_upperleft + masksize, ma2, vigra::ImageExportInfo("./debug/mask2.tif").setPixelType("UINT8"));
+        exportImage(src1_upperleft, src1_lowerright, sa1, vigra::ImageExportInfo("./debug/src1.tif").setPixelType("UINT8"));
+        exportImage(src2_upperleft, src2_upperleft + size, sa2, vigra::ImageExportInfo("./debug/src2.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(gradientX), vigra::ImageExportInfo("./debug/gradx.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(gradientY), vigra::ImageExportInfo("./debug/grady.tif").setPixelType("UINT8"));
+        exportImage(srcImageRange(graphImg), vigra::ImageExportInfo("./debug/graph.tif").setPixelType("UINT8"));
 #endif
 
         // a set of points to keep visited points for subsequent graph-cut runs
