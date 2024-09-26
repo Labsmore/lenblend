@@ -102,6 +102,53 @@ namespace enblend
     };
 
 
+    // Starting at the upper left corner of the mask, we walk around the
+    // perimeter in a CW manner.  We tabulate the transitions from white to
+    // black (ignoring the equal number of black-white transitions), to serve
+    // as seam line entry points.
+    template <typename IteratorType, typename ImageType>
+    std::vector<std::pair<IteratorType, IteratorType>> findSeamEntryPoints(ImageType& nft) {
+        typedef vigra::CrackContourCirculator<IteratorType> Circulator;
+
+        IteratorType nftIter = nft.upperLeft();
+        Circulator circ(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        const Circulator end(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+
+        IteratorType previous = circ.outerPixel();
+        std::vector<std::pair<IteratorType, IteratorType>> whiteBlackTransitions;
+
+        do {
+            circ++;
+            if (nft.accessor()(previous) > nft.accessor()(circ.outerPixel())) {
+                whiteBlackTransitions.push_back({previous, circ.outerPixel()});
+            }
+            previous = circ.outerPixel();
+        } while (circ != end);
+
+        return whiteBlackTransitions;
+    }
+
+
+    template <typename Circulator, typename IteratorType>
+    Circulator getCirculator(const std::pair<IteratorType, IteratorType>& entryPoint) {
+        const vigra::Diff2D dir = entryPoint.second - entryPoint.first;
+        if (dir.x != 0) {
+            if (entryPoint.second.x < entryPoint.first.x)
+                return Circulator(entryPoint.second, vigra::FourNeighborCode::East);
+            else 
+                return Circulator(entryPoint.second, vigra::FourNeighborCode::West);
+        } else if (dir.y != 0) {
+            if (entryPoint.second.y < entryPoint.first.y)
+                return Circulator(entryPoint.second, vigra::FourNeighborCode::South);
+            else
+                return Circulator(entryPoint.second, vigra::FourNeighborCode::North);
+        }
+        else {
+            throw std::logic_error("This should not happen, circ should only make steps in x dir or y dir");
+        }
+    }
+
+
     template<class MaskImageIterator, class MaskAccessor,
              class MaskPixelType, class DestImageIterator, class DestAccessor>
     std::vector<vigra::Point2D>
@@ -114,21 +161,13 @@ namespace enblend
         typedef vigra::NumericTraits<MaskPixelType> MaskPixelTraits;
         typedef typename IMAGETYPE<MaskPixelType>::traverser IteratorType;
         typedef vigra::CrackContourCirculator<IteratorType> Circulator;
-        typedef vigra::triple<IteratorType, IteratorType, unsigned int> EntryPointContainer;
         IMAGETYPE<MaskPixelType> nftTempImg(mask1_lowerright - mask1_upperleft + vigra::Diff2D(2, 2));
         IMAGETYPE<MaskPixelType> nft(iBB.lowerRight() - iBB.upperLeft() + vigra::Diff2D(2, 2));
         IMAGETYPE<MaskPixelType> overlap(iBB.lowerRight() - iBB.upperLeft() + vigra::Diff2D(2, 2));
-        IteratorType nftIter = nft.upperLeft();
         IteratorType previous;
         bool offTheBorder = false;
         bool inOverlap = false;
-        bool ready = false;
-        std::vector<vigra::Point2D> interPointList;
-        std::vector<EntryPointContainer> entryPointList;
-        EntryPointContainer* max = nullptr;
-        std::pair<IteratorType, IteratorType> entryPoint;
         vigra::Point2D intermediatePoint;
-        unsigned int counter = 0;
 
         vigra::initImage(vigra::destImageRange(nftTempImg), MaskPixelTraits::max() / 2);
         vigra::initImage(vigra::destImageRange(nft), MaskPixelTraits::max() / 2);
@@ -158,65 +197,14 @@ namespace enblend
         exportImage(srcImageRange(overlap), vigra::ImageExportInfo("./debug/overlap.tif").setPixelType("UINT8"));
 #endif
 
-        Circulator circ(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
-        Circulator end(nftIter + vigra::Diff2D(1, 0), vigra::FourNeighborCode::South);
+        const auto seamEntryPoints = findSeamEntryPoints<IteratorType, IMAGETYPE<MaskPixelType>>(nft);
 
-        previous = circ.outerPixel();
+        std::vector<vigra::Point2D> interPointList;
 
-        do {
-            circ++;
-            if (nft.accessor()(previous) != nft.accessor()(circ.outerPixel())) {
-                if (ready) {
-                    entryPointList.push_back(EntryPointContainer(entryPoint.first, entryPoint.second, counter));
-                    entryPoint.first = previous;
-                    entryPoint.second = circ.outerPixel();
-                } else {
-                    ready = true;
-                    entryPoint = std::pair<IteratorType, IteratorType>(previous, circ.outerPixel());
-                }
-                counter = 0;
-            }
-            ++counter;
-            previous = circ.outerPixel();
-        } while (circ != end);
+        if (seamEntryPoints.empty()) return {};
+        const auto& entryPoint = seamEntryPoints[0];  // temporary solution: always take the first
 
-        if (entryPointList.empty()) {
-            return interPointList;
-        }
-
-        for (typename std::vector<EntryPointContainer>::iterator i = entryPointList.begin();
-             i != entryPointList.end();
-             ++i) {
-            if (max == nullptr) {
-                max = &(*i);
-                continue;
-            }
-            if (i->third > max->third) {
-                max = &(*i);
-            }
-        }
-
-        if (max != nullptr) {
-            const vigra::Diff2D dir = max->second - max->first;
-            if (dir.x != 0) {
-                if (max->second.x < max->first.x) {
-                    max->second = max->first;
-                }
-
-                circ = Circulator(max->second, vigra::FourNeighborCode::West);
-                end = Circulator(max->second, vigra::FourNeighborCode::West);
-
-            } else if (dir.y != 0) {
-                if (max->second.y < max->first.y) {
-                    max->second = max->first;
-                }
-
-                circ = Circulator(max->second, vigra::FourNeighborCode::North);
-                end = Circulator(max->second, vigra::FourNeighborCode::North);
-            }
-        } else {
-            return interPointList;
-        }
+        Circulator circ = getCirculator<Circulator>(entryPoint);
 
         while (true) {
             circ++;
@@ -491,16 +479,12 @@ namespace enblend
             switch (dir) {
             case 0:
                 return (*img)[pt(1, 0)];
-                break;
             case 1:
                 return (*img)[pt(2, 1)];
-                break;
             case 2:
                 return (*img)[pt(1, 2)];
-                break;
             case 3:
                 return (*img)[pt(0, 1)];
-                break;
             }
         } else {
             if (pt.y == 1) {
