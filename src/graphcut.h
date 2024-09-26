@@ -449,6 +449,7 @@ namespace enblend
     }
 
 
+    // a path from pt to any point in the top-set
     template <class ImageType>
     std::vector<vigra::Point2D> tracePath(const vigra::Point2D pt, const ImageType& img,
                                           const CheckpointPixels& srcDestPoints)
@@ -517,6 +518,9 @@ namespace enblend
     }
 
 
+    // -10/-10 and -20/-20 are magic values and don't refer to that literal
+    // position.  -10/-10 identifies the starting point, -20/-20 a/the target
+    // point.
     template <class ImageType, class GradientImageType, class MaskPixelType>
     std::vector<vigra::Point2D>
     A_star(const vigra::Point2D srcpt, const vigra::Point2D destpt, ImageType* img,
@@ -559,6 +563,8 @@ namespace enblend
 #ifdef DEBUG_GRAPHCUT
                 std::cout << "Graphcut completed after visiting " << iterCount << " nodes" << std::endl;
 #endif
+                // we walk back from 'current' to one point in the starting
+                // point set, such that the result path is in reversed order
                 return tracePath<ImageType>(destNeighbour, *img, *srcDestPoints);
             }
 
@@ -700,6 +706,13 @@ namespace enblend
     }
 
 
+	// We walk along a seam line and insert all points directly to the left and
+	// to the right of it into two sets 'left' and 'right'.  We extend the
+	// seamline at both ends and add further neighbouring points into the sets.
+	// Precondition: Adjacent points in the seam line are expected to be
+	// neighbours (left, right, up, down); duplicate points are not permitted,
+	// backtracking is not permitted, ie, one point may not have two equal
+	// neighbours.
     void dividePath(const std::vector<vigra::Point2D>& cut,
                     std::unordered_set<vigra::Point2D, pointHash>* left,
                     std::unordered_set<vigra::Point2D, pointHash>* right,
@@ -1153,7 +1166,7 @@ namespace enblend
     processCutResults(MaskImageIterator mask1_upperleft, MaskImageIterator mask1_lowerright, MaskAccessor ma1,
                       MaskImageIterator mask2_upperleft, MaskAccessor ma2,
                       DestImageIterator dest_upperleft, DestAccessor da,
-                      const std::vector<vigra::Point2D>& totalDualPath, const vigra::Rect2D& iBB)
+                      const std::vector<std::vector<vigra::Point2D>>& totalDualPath, const vigra::Rect2D& iBB)
     {
         const vigra::Diff2D size = iBB.lowerRight() - iBB.upperLeft();
 
@@ -1167,7 +1180,9 @@ namespace enblend
         std::unordered_set<vigra::Point2D, pointHash> pixelsLeftOfCut;
         std::unordered_set<vigra::Point2D, pointHash> pixelsRightOfCut;
 
-        dividePath(totalDualPath, &pixelsLeftOfCut, &pixelsRightOfCut, iBB);
+        for (const auto& dualPath : totalDualPath) {
+            dividePath(dualPath, &pixelsLeftOfCut, &pixelsRightOfCut, iBB);
+        }
 
 #ifdef DEBUG_GRAPHCUT
         vigra::omp::combineTwoImages(srcIterRange(vigra::Diff2D(), size),
@@ -1414,7 +1429,7 @@ namespace enblend
 
         processCutResults<DestImageIterator, DestAccessor, MaskImageIterator, MaskAccessor, MaskPixelType>
             (mask1_upperleft, mask1_lowerright, ma1, mask2_upperleft, ma2,
-             dest_upperleft, da, totalDualPath, iBB);
+             dest_upperleft, da, {totalDualPath}, iBB);
     }
 } /* namespace enblend */
 
