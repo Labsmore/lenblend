@@ -132,6 +132,12 @@ namespace enblend
         return path4;
     }
 
+    vigra::Point2D fromDual(const vigra::Point2D& dp)
+    {
+        const int stride = 2;
+        return vigra::Point2D((dp - vigra::Diff2D(1,1)) / stride); // FIXME: this '-' doesn't make sense, but works
+    }
+
 
     vigra::Point2D toDual(const vigra::Point2D& p) {
         const int stride = 2;
@@ -204,6 +210,7 @@ namespace enblend
     
             std::vector<SeamSegment> seamLine;
     
+            // walk along the nft seam line until we reach the opposite boundary
             while (true) {
                 circ++;
                 const vigra::Point2D intermediatePoint = vigra::Point2D(circ.outerPixel() - nft.upperLeft());
@@ -285,6 +292,14 @@ namespace enblend
     }
 
 
+// 1) call nft, etc
+// 2) walk around the perimeter of the nft mask image and get a list of all
+// phase changes from white to black
+// 3) for each of these entry points, walk along the seam line until hitting
+// the image boundary
+// 4) while walking outside overlap: record the seam line; while walking
+// through overlap: record entry and exit point (which will be used for graph
+// cut in the following step)
     template<class MaskImageIterator, class MaskAccessor,
              class MaskPixelType, class DestImageIterator, class DestAccessor>
     std::vector<std::vector<SeamSegment>> findSegments(
@@ -332,6 +347,7 @@ namespace enblend
 
         return getSeamLines(seamEntryPoints, nft, overlap, iBB);
     }
+
 
     template<class MaskPixelType>
     struct OutputLabelingFunctor
@@ -531,28 +547,28 @@ namespace enblend
 
 
     template <class ImageType>
-    unsigned int getEdgeWeight(int dir, vigra::Point2D pt, ImageType* img, bool endpt, vigra::Diff2D bounds)
+    unsigned int getEdgeWeight(int dir, const vigra::Point2D pt, const ImageType& img, const bool endpt, const vigra::Diff2D bounds)
     {
         if (!endpt) {
             switch (dir) {
             case 0:
-                return (*img)[pt(1, 0)];
+                return img[pt(1, 0)];
             case 1:
-                return (*img)[pt(2, 1)];
+                return img[pt(2, 1)];
             case 2:
-                return (*img)[pt(1, 2)];
+                return img[pt(1, 2)];
             case 3:
-                return (*img)[pt(0, 1)];
+                return img[pt(0, 1)];
             }
         } else {
-            if (pt.y == 1) {
-                return (*img)[pt(1, 0)];
-            } else if (pt.x == bounds.x - 2) {
-                return (*img)[pt(2, 1)];
-            } else if (pt.y == bounds.y - 2) {
-                return (*img)[pt(1, 2)];
-            } else if (pt.x == 1) {
-                return (*img)[pt(0, 1)];
+            if (pt.y == 1) { // North
+                return img[pt(1, 0)];
+            } else if (pt.x == bounds.x - 2) { // East
+                return img[pt(2, 1)];
+            } else if (pt.y == bounds.y - 2) { // South
+                return img[pt(1, 2)];
+            } else if (pt.x == 1) { // West
+                return img[pt(0, 1)];
             }
         }
 
@@ -584,8 +600,6 @@ namespace enblend
         typedef std::priority_queue<vigra::Point2D, std::vector<vigra::Point2D>, decltype(costcomparer)> Queue;
         Queue openset(costcomparer);
         long iterCount = 0;
-        int gradientA;
-        int gradientB;
         bool scoreIsBetter;
         bool pushToList;
         bool destOpen = false;
@@ -617,7 +631,7 @@ namespace enblend
             }
 
             if (current != vigra::Point2D(-10, -10)) {
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < 4; i++) { // the four neighbour pixels
                     score = 0;
                     scoreIsBetter = false;
                     pushToList = false;
@@ -633,22 +647,16 @@ namespace enblend
                          neighbour != vigra::Point2D(-10, -10) &&
                          (*img)[neighbour(1, 1)] == zeroVal)) {
                         if (neighbour == vigra::Point2D(-20, -20)) {
-                            score = (*img)[current] + getEdgeWeight(i, current, img, true, bounds);
+                            score = (*img)[current] + getEdgeWeight(i, current, *img, true, bounds);
                         } else {
-                            if (i % 2 == 0) {
-                                gradientA = std::abs(gradientY[current / 2]);
-                                gradientB = std::abs(gradientY[neighbour / 2]);
-                            } else {
-                                gradientA = std::abs(gradientX[current / 2]);
-                                gradientB = std::abs(gradientX[neighbour / 2]);
-                            }
+                            const int gradientA = (i % 2 == 0) ? gradientY[current/2] : gradientX[current/2];
+                            const int gradientB = (i % 2 == 0) ? gradientY[neighbour/2] : gradientX[neighbour/2];
+                            const int gradAbsAB = std::abs(gradientA) + std::abs(gradientB);
 
-                            if (gradientA + gradientB > 0) {
-                                score =
-                                    (*img)[current] +
-                                    getEdgeWeight(i, current, img, false, bounds) * (gradientA + gradientB);
+                            if (gradAbsAB > 0) {
+                                score = (*img)[current] + getEdgeWeight(i, current, *img, false, bounds) * gradAbsAB;
                             } else {
-                                score = (*img)[current] + getEdgeWeight(i, current, img, false, bounds);
+                                score = (*img)[current] + getEdgeWeight(i, current, *img, false, bounds);
                             }
                         }
 
@@ -717,13 +725,6 @@ namespace enblend
     }
 
 
-    vigra::Point2D convertFromDual(const vigra::Point2D& dualPixel)
-    {
-        const int stride = 2;
-        return vigra::Point2D((dualPixel.x - 1) / stride, (dualPixel.y - 1) / stride);
-    }
-
-
 	// given the dimensions of a rectangle and the coords of a point, find the
 	// edge closest to the point. 0 -> North, 1 -> East, 2 -> South, 3 -> West
     uint8_t closestEdge(const vigra::Diff2D dim, const vigra::Point2D point)
@@ -773,15 +774,15 @@ namespace enblend
              currentDual != cut.cend();
              ++currentDual) {
 
-            current = convertFromDual(*currentDual);
+            current = fromDual(*currentDual);
 
             if (nextDual != cut.cend()) {
-                next = convertFromDual(*nextDual);
+                next = fromDual(*nextDual);
             }
 
             if (currentDual == cut.cbegin()) {
                 ++nextDual;
-                next = convertFromDual(*nextDual);
+                next = fromDual(*nextDual);
                 closest = closestEdge(dim, current);
 
                 switch (closest) {
@@ -992,6 +993,8 @@ namespace enblend
 
                 if (nextDual == cut.cend()) {
                     closest = closestEdge(dim, current);
+                    // end of the seam line, we're walking into the boundary
+                    // and therefore don't have a real direction
                     currentDir = closest;
                 } else if (next.x == current.x) {
                     if (next.y < current.y) {
@@ -1235,7 +1238,7 @@ namespace enblend
 #endif
 
         vigra::transformImage(srcIterRange(vigra::Diff2D(), size), vigra::destIter(tempImg.upperLeft()),
-                              OutputLabelingFunctor<MaskPixelType>(&pixelsLeftOfCut, &pixelsRightOfCut, iBB.upperLeft()));
+                              OutputLabelingFunctor<MaskPixelType>(&pixelsLeftOfCut, &pixelsRightOfCut, iBB.upperLeft()));  // FIXME: offset is ignored
 
         // labels areas that belong to left/right images
         // adds a 1-pixel border to catch any area that is cut off by the seam
@@ -1456,7 +1459,6 @@ namespace enblend
                                        vigra::destIter(intermediateImg.upperLeft(), intermediateImg.accessor()),
                                        ifThenElse(!(Arg1() & Arg2()), Param(BasePixelTraits::max()), Arg3()));
 
-        // look for possible start and end points
         const auto segments = findSegments<MaskImageIterator, MaskAccessor, BasePixelType>
             (mask1_upperleft, mask1_lowerright, ma1,
              mask2_upperleft, ma2, dest_upperleft, da,
@@ -1464,6 +1466,9 @@ namespace enblend
 
         // in case something goes wrong with start/end point finding, returns regular nft image
         if (segments.empty()) {
+#ifdef DEBUG_GRAPHCUT
+            std::cout << "No seam line found, defaulting to NFT." << std::endl;
+#endif
             return;
         }
 
@@ -1484,7 +1489,6 @@ namespace enblend
         exportImage(src2_upperleft, src2_upperleft + size, sa2, vigra::ImageExportInfo("./debug/src2.tif").setPixelType("UINT8"));
         exportImage(srcImageRange(gradientX), vigra::ImageExportInfo("./debug/gradx.tif").setPixelType("UINT8"));
         exportImage(srcImageRange(gradientY), vigra::ImageExportInfo("./debug/grady.tif").setPixelType("UINT8"));
-        exportImage(srcImageRange(graphImg), vigra::ImageExportInfo("./debug/graph.tif").setPixelType("UINT8"));
 #endif
 
         std::vector<std::vector<vigra::Point2D>> totalDualPaths;
@@ -1496,7 +1500,6 @@ namespace enblend
              dest_upperleft, da, totalDualPaths, iBB);
     }
 } /* namespace enblend */
-
 
 #endif  /* GRAPHCUT_H */
 
