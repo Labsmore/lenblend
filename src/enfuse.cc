@@ -1255,6 +1255,7 @@ process_options(int argc, char** argv)
                               << token->str() << "\" of entropy's upper cutoff" << std::endl;
                     failed = true;
                 }
+                ++token;
             }
 
             if (token != endOfSequence) {
