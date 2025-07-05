@@ -26,6 +26,7 @@
 #include <config.h>
 #endif
 
+#include <limits>
 #include <cmath>
 
 #include <time.h>
@@ -362,7 +363,11 @@ template <typename DestPixelType, typename PyramidPixelType, int PyramidIntegerB
 using ConvertPyramidToScalarFunctor =
 class SpecializedConvertPyramidToScalarFunctor
                       <DestPixelType, PyramidPixelType,
+#if defined _MSC_VER && _MSC_VER >= 1944
+                       std::is_integral_v<typename vigra::NumericTraits<PyramidPixelType>::ValueType>,
+#else
                        std::numeric_limits<typename vigra::NumericTraits<PyramidPixelType>::ValueType>::is_integer,
+#endif
                        PyramidIntegerBits, PyramidFractionBits>;
 
 
