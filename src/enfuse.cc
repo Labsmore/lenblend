@@ -2515,6 +2515,7 @@ int main(int argc, char** argv)
         outputImageInfo.setXResolution(ImageResolution.x);
         outputImageInfo.setYResolution(ImageResolution.y);
         outputImageInfo.setPosition(inputUnion.upperLeft());
+        outputImageInfo.setCanvasSize(vigra::Size2D(inputUnion.lowerRight()));
 
         // Sanity check on the output image file.
         try {

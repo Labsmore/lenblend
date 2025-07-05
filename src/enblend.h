@@ -315,6 +315,8 @@ void enblendMain(const FileNameList& anInputFileNameList,
                 maskInfo.setXResolution(ImageResolution.x);
                 maskInfo.setYResolution(ImageResolution.y);
                 maskInfo.setPosition(uBB.upperLeft());
+                maskInfo.setCanvasSize(vigra::Size2D(uBB.lowerRight()));
+
                 maskInfo.setCompression(MASK_COMPRESSION);
                 exportImage(srcImageRange(*mask), maskInfo);
             }
