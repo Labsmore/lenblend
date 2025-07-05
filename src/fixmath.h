@@ -44,7 +44,7 @@
 
 // ANTICIPATED CHANGE: Remove this define after Lab/Luv optimization
 // has gotten enough testing.
-#define LOG_COLORSPACE_OPTIMIZATION
+// #define LOG_COLORSPACE_OPTIMIZATION
 
 
 #define XYZ_SCALE 100.0
