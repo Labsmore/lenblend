@@ -6,13 +6,9 @@
 #                  , Harry van der Wolf <hvdwolf@gmail.com>
 # Original file from lyx-project, heavily modified
 #
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.12)
 
 set(CMAKE_ALLOW_LOOSE_LOOP_CONSTRUCTS true)
-
-if(POLICY CMP0127)
-  cmake_policy(SET CMP0127 OLD)
-endif()
 
 project(enblend)
 IF(NOT MSVC)
