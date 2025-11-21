@@ -28,8 +28,7 @@
 
 #include <limits>
 #include <cmath>
-
-#include <time.h>
+#include <ctime>
 
 #include <vigra/basicimage.hxx>
 #include <vigra/colorconversions.hxx>
@@ -434,19 +433,16 @@ protected:
 template <int PyramidIntegerBits, int PyramidFractionBits>
 class PyramidScale
 {
-    enum
-    {
-        // Maximum value of the `L'-channel for both L*a*b* and L*u*v*
-        // color spaces.
-        MAXIMUM_LIGHTNESS = 100,
+    // Maximum value of the `L'-channel for both L*a*b* and L*u*v*
+    // color spaces.
+    constexpr static int MAXIMUM_LIGHTNESS = 100;
 
-        // PYRAMID_HEADROOM_BITS is the number of bits we must reserve
-        // when we scale to the fixed-point based representation
-        // inside the pyramid.  They buffer soft overflows, like
-        // e.g. a lightness of 100.001 and they are required to hold
-        // the result of an addition or subtraction.
-        PYRAMID_HEADROOM_BITS = 2
-    };
+    // PYRAMID_HEADROOM_BITS is the number of bits we must reserve
+    // when we scale to the fixed-point based representation
+    // inside the pyramid.  They buffer soft overflows, like
+    // e.g. a lightness of 100.001 and they are required to hold
+    // the result of an addition or subtraction.
+    constexpr static int PYRAMID_HEADROOM_BITS = 2;
 
     //                  Vigra Manual             |                 Our Findings
     //    ==============================================================================
@@ -555,7 +551,7 @@ private:
 #ifdef LOG_COLORSPACE_CONVERSION
 class TriplePeakHold
 {
-    enum {n = 3};
+    constexpr static int n = 3;
 
 public:
     TriplePeakHold()
@@ -1341,12 +1337,9 @@ template <int PyramidIntegerBits, int PyramidFractionBits>
 class PyramidScaleJCh
 {
 public:
-    enum
-    {
-        MAXIMUM_LIGHTNESS = 100,    // J
-        MAXIMUM_CHROMA = 120,       // C
-        MAXIMUM_HUE = 360           // h
-    };
+    constexpr static int MAXIMUM_LIGHTNESS = 100;  // J
+    constexpr static int MAXIMUM_CHROMA = 120;     // C
+    constexpr static int MAXIMUM_HUE = 360;        // h
 
     PyramidScaleJCh() :
         pyramid_scale(double(1U << (PyramidIntegerBits - 1 - 7)))
