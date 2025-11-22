@@ -143,10 +143,16 @@ namespace omp
 inline static bool
 have_openmp_nested()
 {
+#if _OPENMP >= 201811
+    // omp_(get|set)_nested is deprecated in OpenMP 5.0
+    const int max_active_level = omp_get_max_active_levels();
+    const bool result = (max_active_level > 1) && ( max_active_level > omp_get_active_level());
+#else
     const int openmp_nested = omp_get_nested();
     omp_set_nested(true);
     const bool result = omp_get_nested() != 0;
     omp_set_nested(openmp_nested);
+#endif
     return result;
 }
 
@@ -172,6 +178,17 @@ namespace omp
     class scoped_nested
     {
     public:
+#if _OPENMP >= 201811
+        // omp_(get|set)_nested is deprecated in OpenMP 5.0
+        scoped_nested() : level_(omp_get_max_active_levels()) {}
+
+        explicit scoped_nested(bool allow_nested) : level_(omp_get_max_active_levels())
+        {
+            omp_set_max_active_levels(allow_nested ? level_ : 1);
+        }
+
+        ~scoped_nested() { omp_set_max_active_levels(level_); }
+#else
         scoped_nested() : level_(omp_get_nested()) {}
 
         explicit scoped_nested(bool allow_nested) : level_(omp_get_nested())
@@ -180,6 +197,7 @@ namespace omp
         }
 
         ~scoped_nested() {omp_set_nested(level_);}
+#endif
 
         int level() const {return level_;}
 
