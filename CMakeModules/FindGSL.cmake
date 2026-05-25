@@ -3,7 +3,7 @@
 # (replaced calls like: 
 #      SET(GSL_LIBRARIES "`${GSL_CONFIG} --libs`")
 #  with:
-#      EXEC_PROGRAM(${GSL_CONFIG} ARGS "--libs" OUTPUT_VARIABLE GSL_LIBRARIES)
+#      execute_process(COMMAND ${GSL_CONFIG} "--libs" OUTPUT_VARIABLE GSL_LIBRARIES)
 # )
 ###################
 # Script found on KDE-edu list
@@ -91,24 +91,25 @@ ELSE(WIN32)
     
     IF (GSL_CONFIG) 
       # set CXXFLAGS to be fed into CXX_FLAGS by the user:
-      EXEC_PROGRAM(${GSL_CONFIG}
-	ARGS "--cflags"
+      execute_process(COMMAND ${GSL_CONFIG}
+	"--cflags"
 	OUTPUT_VARIABLE GSL_CXX_FLAGS)
       
       # set INCLUDE_DIRS to prefix+include
-      EXEC_PROGRAM(${GSL_CONFIG}
-        ARGS "--prefix"
+      execute_process(COMMAND ${GSL_CONFIG}
+        "--prefix"
         OUTPUT_VARIABLE GSL_PREFIX)
       SET(GSL_INCLUDE_DIR ${GSL_PREFIX}/include CACHE STRING INTERNAL)
 
       # set link libraries and link flags
-      EXEC_PROGRAM(${GSL_CONFIG}
-	ARGS "--libs"
-	OUTPUT_VARIABLE GSL_LIBRARIES)
+      execute_process(COMMAND ${GSL_CONFIG}
+	"--libs"
+	OUTPUT_VARIABLE GSL_LIBRARIES
+	OUTPUT_STRIP_TRAILING_WHITESPACE)
       
       # extract link dirs for rpath  
-      EXEC_PROGRAM(${GSL_CONFIG}
-        ARGS "--libs"
+      execute_process(COMMAND ${GSL_CONFIG}
+        "--libs"
         OUTPUT_VARIABLE GSL_CONFIG_LIBS )
 
       # split off the link dirs (for rpath)
