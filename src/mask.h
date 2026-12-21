@@ -1382,9 +1382,22 @@ createMask(const ImageType* const white,
                             {
                                 const vigra::Point2D
                                     shifted(vertex->second + uBB.upperLeft() - vBB.upperLeft());
-                                vertex->second =
-                                    vigra::Point2D(round_to_nearest_div(shifted.px(), mismatchImageStride),
-                                                   round_to_nearest_div(shifted.py(), mismatchImageStride));
+                                // Rounding to nearest can step one past the last row or
+                                // column of the mismatch image: with a stride of two a
+                                // vertex at odd coordinate 2 * n - 1 maps to n, but the
+                                // image is only n wide if vBB has even size.  Pull such
+                                // a vertex back onto the last row or column; otherwise it
+                                // lies outside of the cost image, where the optimizers
+                                // cannot work on it.
+                                int x = round_to_nearest_div(shifted.px(), mismatchImageStride);
+                                int y = round_to_nearest_div(shifted.py(), mismatchImageStride);
+                                if (x == mismatchImageSize.x && shifted.px() < vBB.width()) {
+                                    --x;
+                                }
+                                if (y == mismatchImageSize.y && shifted.py() < vBB.height()) {
+                                    --y;
+                                }
+                                vertex->second = vigra::Point2D(x, y);
                             });
         }
 

@@ -401,7 +401,12 @@ namespace vigra
                                 ++ci;
                                 // IMPLEMENTATION NOTE
                                 //     Prefetching about halves the number of stalls per instruction of this loop.
-                                HINTED_PREFETCH(ci.operator->(), PREPARE_FOR_WRITE, HIGH_TEMPORAL_LOCALITY);
+                                // Do not form the address one past the last line: the column
+                                // iterator reads the line-start array to do so.
+                                if (pd + 1 != pd_end)
+                                {
+                                    HINTED_PREFETCH(ci.operator->(), PREPARE_FOR_WRITE, HIGH_TEMPORAL_LOCALITY);
+                                }
                             }
                         }
 

@@ -141,10 +141,14 @@ namespace enblend
                                 snake, this->visualizeImage);
 
                     // Post-process annealed vertices
+                    // Vertices can lie outside of the mismatch image; the annealer
+                    // leaves them alone and so do we.
+                    const vigra::Rect2D withinMismatchImage(*this->mismatchImageSize);
                     Segment::iterator lastVertex = std::prev(snake->end());
                     for (Segment::iterator vertexIterator = snake->begin();
                          vertexIterator != snake->end();) {
                         if (vertexIterator->first &&
+                            withinMismatchImage.contains(vertexIterator->second) &&
                             (*this->mismatchImage)[vertexIterator->second] == vigra::NumericTraits<MismatchImagePixelType>::max()) {
                             // Vertex is still in max-cost region. Delete it.
                             if (vertexIterator == snake->begin()) {
